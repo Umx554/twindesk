@@ -32,7 +32,8 @@ linux = ["evdev>=1.6", "PyGObject>=3.46", "pycairo>=1.25"]
 twindesk = "twindesk.__main__:main"
 
 [project.urls]
-Homepage = "https://github.com/OWNER/twindesk"
+Homepage = "https://github.com/Umx554/twindesk"
+Issues = "https://github.com/Umx554/twindesk/issues"
 
 [tool.setuptools.packages.find]
 include = ["twindesk*"]

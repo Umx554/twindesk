@@ -71,9 +71,10 @@ makes the mouse lag.
 
 ## Install
 
-**1. Windows** (where the mouse is paired). Download or clone this repository, then in PowerShell:
+**1. Windows** (where the mouse is paired). Clone this repository (or download it as a ZIP), then in PowerShell:
 
 ```powershell
+git clone https://github.com/Umx554/twindesk.git
 cd twindesk
 powershell -ExecutionPolicy Bypass -File .\windows\install.ps1
 # Linux laptop on your LEFT instead of the right?  add:  -PeerSide left
