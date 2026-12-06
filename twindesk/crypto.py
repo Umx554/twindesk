@@ -108,3 +108,48 @@ def server_handshake(sock: socket.socket, psk: bytes) -> tuple[SecureChannel, in
     sock.sendall(MAGIC + sn)
     k = _derive(psk, cn, sn)
     return SecureChannel(sock, send_key=k[32:], recv_key=k[:32]), channel
+
+
+# ---- UDP fast path ---------------------------------------------------------------------------
+# Mouse motion also travels as single UDP datagrams, so one lost packet on a weak Wi-Fi link
+# costs a few pixels instead of stalling every later event behind a TCP retransmission.
+# Packet: MAGIC | session id (8) | sequence (8, big endian) | AEAD(frame), header as associated data.
+# The keys are random per session and are sent over the already encrypted input channel.
+# Packets that are not newer than the newest accepted one are dropped (replays, reordering).
+UDP_MAGIC = b"TDU1"
+_UDP_HDR = struct.Struct(">4s8sQ")
+UDP_OVERHEAD = _UDP_HDR.size + 16
+
+
+class UdpCipher:
+    def __init__(self, sid: bytes, send_key: bytes, recv_key: bytes):
+        if len(sid) != 8:
+            raise ValueError("session id must be 8 bytes")
+        self.sid = sid
+        self._tx = ChaCha20Poly1305(send_key)
+        self._rx = ChaCha20Poly1305(recv_key)
+        self._tx_n = 0
+        self._rx_max = 0
+        self._lock = threading.Lock()
+
+    def seal(self, data: bytes) -> bytes:
+        with self._lock:
+            self._tx_n += 1
+            n = self._tx_n
+        hdr = _UDP_HDR.pack(UDP_MAGIC, self.sid, n)
+        return hdr + self._tx.encrypt(_NONCE_PREFIX + n.to_bytes(8, "big"), data, hdr)
+
+    def open(self, pkt: bytes) -> bytes | None:
+        """The decrypted frame, or None for anything forged, foreign, replayed or out of order."""
+        if len(pkt) < UDP_OVERHEAD:
+            return None
+        magic, sid, n = _UDP_HDR.unpack_from(pkt)
+        if magic != UDP_MAGIC or sid != self.sid or n <= self._rx_max:
+            return None
+        hdr = pkt[:_UDP_HDR.size]
+        try:
+            data = self._rx.decrypt(_NONCE_PREFIX + n.to_bytes(8, "big"), pkt[_UDP_HDR.size:], hdr)
+        except InvalidTag:
+            return None
+        self._rx_max = n
+        return data

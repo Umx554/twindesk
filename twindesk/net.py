@@ -3,6 +3,9 @@
 
 The Linux side listens; the Windows side connects, finding the listener by UDP broadcast when
 connect = "auto". Discovery packets carry an HMAC of the pairing key, so only a paired peer answers.
+
+Mouse motion and heartbeats also use an encrypted UDP fast path on the same port when both sides
+support it and UDP gets through; otherwise everything stays on TCP.
 """
 from __future__ import annotations
 
@@ -16,7 +19,7 @@ import time
 
 from . import PROTOCOL_VERSION
 from . import protocol as P
-from .crypto import AuthError, SecureChannel, client_handshake, server_handshake
+from .crypto import UDP_MAGIC, AuthError, SecureChannel, UdpCipher, client_handshake, server_handshake
 from .log import log
 
 CH_INPUT, CH_BULK = 0, 1
@@ -26,6 +29,8 @@ PEER_TIMEOUT = 10.0    # no traffic for this long: drop the connection (Wi-Fi ca
 INPUT_SOCK_TIMEOUT = 15.0
 RETRY_DELAY = 2.0
 DISC_REQ, DISC_RESP = b"BRDG?", b"BRDG!"
+UDP_FRESH = 1.0        # use the UDP fast path only while a UDP packet arrived this recently
+UDP_FAST_TYPES = frozenset({P.MOTION, P.HEARTBEAT})  # all a peer may send over UDP
 
 
 def _mac(psk: bytes, label: bytes, nonce: bytes) -> bytes:
@@ -59,8 +64,31 @@ class Session:
         self.last_rx = time.monotonic()
         self.stalled = False
         self.closed = threading.Event()
+        self.udp: UdpCipher | None = None
+        self.udp_sock: socket.socket | None = None
+        self.udp_addr = None
+        self.udp_rx_last = 0.0
 
     def send_input(self, frame: bytes) -> None:
+        self.input.send(frame)
+
+    def udp_ok(self) -> bool:
+        return (self.udp is not None and self.udp_addr is not None and self.udp_sock is not None
+                and time.monotonic() - self.udp_rx_last < UDP_FRESH)
+
+    def send_udp(self, frame: bytes) -> bool:
+        if self.udp is None or self.udp_addr is None or self.udp_sock is None:
+            return False
+        try:
+            self.udp_sock.sendto(self.udp.seal(frame), self.udp_addr)
+            return True
+        except OSError:
+            return False
+
+    def send_fast(self, frame: bytes) -> None:
+        """Mouse motion: UDP while it works (a lost packet is just skipped), TCP otherwise."""
+        if self.udp_ok() and self.send_udp(frame):
+            return
         self.input.send(frame)
 
     def send_bulk(self, frame: bytes) -> None:
@@ -86,6 +114,7 @@ class Link:
         self.lock = threading.Lock()
         self.stopped = threading.Event()
         self._servers: list[socket.socket] = []
+        self._udp: socket.socket | None = None
 
     # ---- lifecycle -------------------------------------------------------------------------
     def start(self) -> None:
@@ -93,6 +122,14 @@ class Link:
             threading.Thread(target=self._serve, name="net-listen", daemon=True).start()
             threading.Thread(target=self._discovery_responder, name="net-discovery", daemon=True).start()
         else:
+            try:
+                self._udp = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+                self._udp.bind(("", 0))
+                self._servers.append(self._udp)
+                threading.Thread(target=self._udp_reader, name="net-udp", daemon=True).start()
+            except OSError as e:
+                log.warning("UDP fast path disabled (%s)", e)
+                self._udp = None
             threading.Thread(target=self._client, name="net-connect", daemon=True).start()
         threading.Thread(target=self._heartbeat, name="net-heartbeat", daemon=True).start()
 
@@ -129,6 +166,7 @@ class Link:
     def _hello(self, token: str) -> dict:
         h = dict(self.make_hello())
         h["token"] = token
+        h["udp"] = True
         return h
 
     @staticmethod
@@ -148,6 +186,9 @@ class Link:
                 sess.last_rx = time.monotonic()
                 t, val = P.unpack(frame)
                 if t == P.HEARTBEAT:
+                    continue
+                if t == P.UDP_SETUP:
+                    self._udp_setup_server(sess, val)
                     continue
                 if t in P.BULK_TYPES:
                     self.on_bulk(sess, t, val)
@@ -181,6 +222,68 @@ class Link:
                 sess.send_input(hb)
             except Exception as e:  # noqa: BLE001
                 self.drop(sess, f"send failed: {e}")
+                continue
+            sess.send_udp(hb)  # keeps the UDP path (and any NAT/firewall state) alive, and proves it works
+
+    # ---- UDP fast path ---------------------------------------------------------------------
+    def _udp_setup_server(self, sess: Session, val) -> None:
+        try:
+            keys = bytes.fromhex(str(val["k"]))
+            sid = bytes.fromhex(sess.token)
+            if len(keys) != 64:
+                raise ValueError("bad key length")
+            sess.udp = UdpCipher(sid, send_key=keys[32:], recv_key=keys[:32])
+            sess.udp_sock = self._udp
+        except (KeyError, ValueError, TypeError) as e:
+            log.warning("Ignoring a bad UDP setup from %s: %s", sess.name, e)
+
+    def _udp_setup_client(self, sess: Session, host: str, port: int) -> None:
+        if self._udp is None or not sess.hello.get("udp"):
+            return
+        try:
+            addr = socket.getaddrinfo(host, port, socket.AF_INET, socket.SOCK_DGRAM)[0][4]
+        except (OSError, IndexError):
+            return  # IPv6-only peer: stay on TCP
+        keys = os.urandom(64)
+        sess.udp = UdpCipher(bytes.fromhex(sess.token), send_key=keys[:32], recv_key=keys[32:])
+        sess.udp_sock = self._udp
+        sess.udp_addr = addr
+        sess.send_input(P.pack(P.UDP_SETUP, {"k": keys.hex()}))
+
+    def _udp_packet(self, data: bytes, addr) -> None:
+        sess = self.session
+        if sess is None or sess.udp is None or sess.closed.is_set():
+            return
+        frame = sess.udp.open(data)
+        if frame is None:
+            return
+        try:
+            t, val = P.unpack(frame)
+        except Exception:  # noqa: BLE001
+            return
+        if t not in UDP_FAST_TYPES:
+            return
+        now = time.monotonic()
+        if self.cfg.listen:
+            sess.udp_addr = addr  # reply to the client's address as this side sees it
+        if sess.udp_rx_last == 0.0:
+            log.info("UDP fast path to %s is working", sess.name)
+        sess.udp_rx_last = now
+        sess.last_rx = now
+        if t != P.HEARTBEAT:
+            self.on_event(("net", sess, t, val))
+
+    def _udp_reader(self) -> None:
+        while not self.stopped.is_set():
+            try:
+                data, addr = self._udp.recvfrom(2048)
+            except OSError:
+                if self.stopped.is_set():
+                    return
+                time.sleep(0.05)
+                continue
+            if data[:4] == UDP_MAGIC:
+                self._udp_packet(data, addr)
 
     # ---- server (Linux) --------------------------------------------------------------------
     def _serve(self) -> None:
@@ -248,12 +351,19 @@ class Link:
             log.warning("LAN discovery disabled (UDP %d: %s); use a fixed address in 'connect' on the other machine", port, e)
             return
         self._servers.append(s)
+        self._udp = s  # the same socket carries the UDP fast path
+        sess = self.session
+        if sess and sess.udp and sess.udp_sock is None:
+            sess.udp_sock = s
         while not self.stopped.is_set():
             try:
-                data, addr = s.recvfrom(256)
+                data, addr = s.recvfrom(2048)
             except OSError:
                 if self.stopped.is_set():
                     return
+                continue
+            if data[:4] == UDP_MAGIC:
+                self._udp_packet(data, addr)
                 continue
             if len(data) == 37 and data[:5] == DISC_REQ:
                 nonce = data[5:21]
@@ -321,6 +431,7 @@ class Link:
                 except BaseException:
                     sess.close()
                     raise
+                self._udp_setup_client(sess, host, port)
                 self._install(sess)
                 self._start_readers(sess)
                 quiet = False

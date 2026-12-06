@@ -9,7 +9,7 @@ import os
 import sys
 import time
 
-from .client import Agent, ago, preview, summary
+from .client import Agent, ago, image_label, preview, summary
 
 LAYER_LIB_GLOB = ("/usr/lib/libgtk4-layer-shell.so*", "/usr/lib64/libgtk4-layer-shell.so*",
                   "/usr/lib/*/libgtk4-layer-shell.so*")
@@ -417,6 +417,8 @@ def main(config_path: str | None = None) -> int:
                         shown += "\n…"
                     c2.append(label(shown, "mono", wrap=True, selectable=False, max_width_chars=40))
                     c2.append(label(f"{top.get('chars', len(text))} characters", "muted"))
+                elif top["kind"] == "image":
+                    c2.append(label("🖼 " + image_label(top)))
                 else:
                     for n in (top.get("names") or [])[:5]:
                         c2.append(label("📄 " + n))

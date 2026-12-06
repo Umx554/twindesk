@@ -56,6 +56,8 @@ def main() -> None:
     win, wp = make(win_cfg)
     wait(lambda: lin.session and win.session and win.session.bulk and lin.session.bulk, "connection")
     print("ok  connected + encrypted handshake (input and bulk channels)")
+    wait(lambda: win.session.udp_ok() and lin.session.udp_ok(), "UDP fast path up")
+    print("ok  encrypted UDP fast path is up in both directions")
 
     # Mouse: Windows hits its right edge -> Linux gets the cursor.
     wp.capture.edge(0.3)
@@ -72,6 +74,23 @@ def main() -> None:
     assert ("button", P.BTN_LEFT, True) in lp.injector.events
     print("ok  mouse crosses to the other machine; motion, clicks and wheel arrive")
 
+    # Motion travels over UDP; if UDP goes quiet it falls back to TCP and still arrives.
+    sent = []
+    real_send_udp = win.session.send_udp
+    win.session.send_udp = lambda frame: sent.append(frame) or real_send_udp(frame)
+    before = len([e for e in lp.injector.events if e[0] == "motion"])
+    win.post(("motion", 2, 0))
+    wait(lambda: len([e for e in lp.injector.events if e[0] == "motion"]) > before, "udp motion")
+    assert any(f[0] == P.MOTION for f in sent), "motion should use the UDP fast path"
+    win.session.send_udp = lambda frame: False  # UDP blocked from now on
+    win.session.udp_rx_last = 0.0
+    lin.session.udp_rx_last = 0.0
+    before = len([e for e in lp.injector.events if e[0] == "motion"])
+    win.post(("motion", 1, 0))
+    wait(lambda: len([e for e in lp.injector.events if e[0] == "motion"]) > before, "tcp fallback motion")
+    win.session.send_udp = real_send_udp
+    print("ok  motion uses UDP, and falls back to TCP when UDP stops getting through")
+
     # Linux cursor reaches its left edge -> back to Windows at the same height.
     lp.injector.leave_next = True
     win.post(("motion", -3, 0))
@@ -85,6 +104,38 @@ def main() -> None:
     lp.clipboard.trigger("text", "hello from linux")
     wait(lambda: wp.clipboard.texts == ["hello from linux"], "text to windows")
     print("ok  copied text syncs both ways")
+
+    # Pictures both ways, kept in the history, and copy-from-history re-sends them.
+    import struct
+    import zlib
+
+    def png(w, h):
+        def chunk(tag, body):
+            return struct.pack(">I", len(body)) + tag + body + struct.pack(">I", zlib.crc32(tag + body))
+        raw = b"".join(b"\0" + b"\x80\x40\x20" * w for _ in range(h))
+        return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0))
+                + chunk(b"IDAT", zlib.compress(raw)) + chunk(b"IEND", b""))
+
+    pic_w, pic_l = png(64, 48), png(5, 7)
+    wp.clipboard.trigger("image", ("image/png", pic_w))
+    wait(lambda: lp.clipboard.images == [("image/png", pic_w)], "image to linux")
+    lp.clipboard.trigger("image", ("image/png", pic_l))
+    wait(lambda: wp.clipboard.images == [("image/png", pic_l)], "image to windows")
+    import json as _json
+    import queue as _queue
+    rq = _queue.Queue()
+    win.post(("control", "state", rq))
+    top = _json.loads(rq.get(timeout=3))["history"][0]
+    assert top["kind"] == "image" and (top["w"], top["h"]) == (5, 7) and top["from"] == "linux", top
+    win.post(("control", "copy 1", rq))
+    assert rq.get(timeout=3) == "ok"
+    wait(lambda: len(lp.clipboard.images) == 2 and lp.clipboard.images[-1][1] == pic_w, "history image resent")
+    n_lin, n_win = len(lp.clipboard.images), len(wp.clipboard.images)
+    wp.clipboard.trigger("image", ("image/png", pic_w))  # the same copy announced again (or an echo)
+    lp.clipboard.trigger("image", ("image/png", pic_w))
+    time.sleep(0.5)
+    assert (len(lp.clipboard.images), len(wp.clipboard.images)) == (n_lin, n_win), "repeats and echoes must not bounce"
+    print("ok  copied pictures sync both ways, show in the history, and copy again from it")
 
     # Files + folders.
     src = os.path.join(tmp, "src")

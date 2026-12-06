@@ -26,7 +26,22 @@ def ago(ts: float) -> str:
     return f"{int(d // 86400)} d ago"
 
 
+def image_label(item: dict) -> str:
+    """"Picture 1280×720 · PNG · 340 KB" for an image history entry."""
+    parts = ["Picture"]
+    if item.get("w") and item.get("h"):
+        parts[0] += f" {item['w']}×{item['h']}"
+    fmt = str(item.get("mime", "")).split("/")[-1].upper()
+    if fmt:
+        parts.append(fmt)
+    n = int(item.get("bytes", 0))
+    parts.append(f"{n / 1024:.0f} KB" if n < 1024 * 1024 else f"{n / 1048576:.1f} MB")
+    return " · ".join(parts)
+
+
 def preview(item: dict, limit: int = 60) -> str:
+    if item["kind"] == "image":
+        return "🖼 " + image_label(item)
     if item["kind"] == "files":
         names = item.get("names") or []
         n = item.get("count", len(names))

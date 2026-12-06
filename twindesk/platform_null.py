@@ -51,6 +51,7 @@ class NullClipboard:
         self.cb = None
         self.texts: list[str] = []
         self.files: list[list[str]] = []
+        self.images: list[tuple[str, bytes]] = []
         self.changed = threading.Event()
 
     def start(self, cb):
@@ -65,6 +66,10 @@ class NullClipboard:
 
     def set_files(self, paths):
         self.files.append(list(paths))
+        self.changed.set()
+
+    def set_image(self, mime, data):
+        self.images.append((mime, data))
         self.changed.set()
 
 

@@ -230,6 +230,7 @@ class UInputInjector:
 FILE_TYPES = ("x-special/gnome-copied-files", "text/uri-list")
 TEXT_TYPES = ("text/plain;charset=utf-8", "UTF8_STRING", "text/plain", "STRING", "TEXT")
 SECRET_TYPES = ("x-kde-passwordManagerHint",)
+IMAGE_TYPES = ("image/png", "image/jpeg", "image/gif", "image/webp", "image/bmp")
 
 
 def file_uri(path: str) -> str:
@@ -250,6 +251,7 @@ def parse_uri_list(data: bytes) -> list[str]:
 
 class WlClipboard:
     MAX_TEXT = 8 * 1024 * 1024
+    MAX_IMAGE = 15 * 1024 * 1024
 
     def __init__(self, cfg):
         self.cfg = cfg
@@ -317,11 +319,21 @@ class WlClipboard:
                 return
             text = raw.decode("utf-8", "replace")
             self._emit(("text", hashlib.sha256(text.encode()).hexdigest()), "text", text)
+            return
+        it = next((t for t in IMAGE_TYPES if t in types), None)
+        if it:  # a copied picture (screenshot, "Copy image" in a browser, ...) with no text
+            raw = self._run(["wl-paste", "--type", it], timeout=10)
+            if not raw:
+                return
+            if len(raw) > self.MAX_IMAGE:
+                log.info("Copied image too large to sync (%d MB)", len(raw) >> 20)
+                return
+            self._emit(("image", hashlib.sha256(raw).hexdigest()), "image", (it, raw))
 
     def _emit(self, key, kind, data) -> None:
         if key == self.own:
-            self.own = None  # echo of our own set_text/set_files
-            return
+            return  # echo of our own set_text/set_files/set_image (wl-paste may report it more than once)
+        self.own = None
         if self.cb:
             self.cb(kind, data)
 
@@ -331,6 +343,12 @@ class WlClipboard:
         text = text.replace("\r\n", "\n")
         self.own = ("text", hashlib.sha256(text.encode()).hexdigest())
         self._copy(["wl-copy", "--type", "text/plain;charset=utf-8"], text.encode())
+
+    def set_image(self, mime: str, data: bytes) -> None:
+        if not self.ok:
+            return
+        self.own = ("image", hashlib.sha256(data).hexdigest())
+        self._copy(["wl-copy", "--type", mime], data, timeout=10)
 
     def set_files(self, paths) -> None:
         if not self.ok:

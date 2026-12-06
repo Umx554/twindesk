@@ -78,6 +78,14 @@ class Outbox:
                         continue
                     sess.send_bulk(frame)
                     log.debug("Sent clipboard text (%d chars)", len(data))
+                elif kind == "image":
+                    mime, raw = data
+                    frame = P.pack(P.CLIP_IMAGE, mime, raw)
+                    if len(frame) > MAX_FRAME - 1024:
+                        self.core.notify("TwinDesk: image not sent", f"{human(len(raw))} is too large to share")
+                        continue
+                    sess.send_bulk(frame)
+                    log.info("Sent clipboard image (%s, %s)", mime, human(len(raw)))
                 else:
                     self._send_files(sess, gen, data)
             except Exception as e:  # noqa: BLE001 - a failed send means the connection is gone

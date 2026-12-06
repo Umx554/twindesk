@@ -10,7 +10,7 @@ import tkinter as tk
 
 from PIL import Image, ImageTk
 
-from .client import Agent, ago, preview, summary
+from .client import Agent, ago, image_label, preview, summary
 from .render_pil import render
 
 KEY = "#010203"  # transparent colour key around the round badge
@@ -364,6 +364,9 @@ class ParrotApp:
                          wraplength=width - 4 * pad).pack(fill="x", pady=(int(4 * self.scale), 0))
                 tk.Label(card, text=f"{top.get('chars', len(text))} characters", bg=CARD, fg=MUTED,
                          font=(FONT, 9)).pack(anchor="w")
+            elif top["kind"] == "image":
+                tk.Label(card, text="🖼 " + image_label(top), bg=CARD, fg=FG, font=(FONT, 10), anchor="w").pack(
+                    fill="x", pady=(int(4 * self.scale), 0))
             else:
                 for n in (top.get("names") or [])[:5]:
                     tk.Label(card, text="📄 " + n, bg=CARD, fg=FG, font=(FONT, 10), anchor="w").pack(fill="x")

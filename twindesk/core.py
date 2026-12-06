@@ -4,7 +4,7 @@ All state changes happen on the core thread, which consumes events from a queue:
   ("edge", pos)                     local cursor hit the edge facing the peer (capture already grabbed the mouse)
   ("motion", dx, dy) / ("button", b, pressed) / ("wheel", v, h)   captured mouse input
   ("connected", sess) / ("disconnected", sess, reason) / ("net", sess, type, value)
-  ("clip", "text"|"files", data)    local clipboard changed
+  ("clip", "text"|"files"|"image", data)   local clipboard changed (image data = (mime, bytes))
   ("received_files", paths, size)   files from the peer were placed on the local clipboard
   ("control", cmd, reply_queue)     on / off / toggle / status / state / copy N / forget N / clear / quit
 
@@ -13,6 +13,7 @@ while BOTH are on and connected (`sharing`). Either side switching off stops it 
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import queue
@@ -29,6 +30,28 @@ from .log import log
 LOCAL, SENDING, RECEIVING = "local", "sending", "receiving"
 HISTORY_MAX = 25
 HISTORY_TEXT_MAX = 200_000  # characters kept per history entry
+HISTORY_IMAGES_MAX = 5      # images are kept in memory, so only the newest few
+
+
+def image_size(mime: str, data: bytes):
+    """(width, height) for PNG, JPEG and GIF without decoding the picture, else None."""
+    try:
+        if data[:8] == b"\x89PNG\r\n\x1a\n":
+            return int.from_bytes(data[16:20], "big"), int.from_bytes(data[20:24], "big")
+        if data[:6] in (b"GIF87a", b"GIF89a"):
+            return int.from_bytes(data[6:8], "little"), int.from_bytes(data[8:10], "little")
+        if data[:2] == b"\xff\xd8":
+            i = 2
+            while i + 9 < len(data):
+                if data[i] != 0xFF:
+                    return None
+                marker, seg = data[i + 1], int.from_bytes(data[i + 2:i + 4], "big")
+                if marker in (0xC0, 0xC1, 0xC2):
+                    return int.from_bytes(data[i + 7:i + 9], "big"), int.from_bytes(data[i + 5:i + 7], "big")
+                i += 2 + seg
+    except (IndexError, ValueError):
+        pass
+    return None
 
 
 class Core:
@@ -45,6 +68,7 @@ class Core:
         self.last_pos = 0.5
         self.history: deque = deque(maxlen=HISTORY_MAX)  # newest first
         self.clip_seq = 0
+        self.synced_key = None  # what both clipboards hold after the last sync, to skip repeats and echoes
         self.last_peer_name = None
         self.outbox = Outbox(self)
         self.inbox = Inbox(self)
@@ -68,6 +92,7 @@ class Core:
             "v": PROTOCOL_VERSION, "app": __version__, "name": self.cfg.name, "os": sys.platform,
             "peer_side": self.cfg.peer_side, "enabled": self.enabled,
             "can_receive": bool(getattr(self.platform.injector, "can_receive", False)),
+            "images": hasattr(self.platform.clipboard, "set_image"),
         }
 
     def notify(self, title: str, msg: str) -> None:
@@ -100,6 +125,11 @@ class Core:
             if h["kind"] == "text":
                 item["text"] = h["text"][:4000]
                 item["chars"] = len(h["text"])
+            elif h["kind"] == "image":
+                item["mime"] = h["mime"]
+                item["bytes"] = len(h["data"])
+                if h.get("size"):
+                    item["w"], item["h"] = h["size"]
             else:
                 item["names"] = [os.path.basename(p.rstrip("/\\")) or p for p in h["paths"]][:50]
                 item["count"] = len(h["paths"])
@@ -154,6 +184,18 @@ class Core:
             log.exception("Error while handling %s", ev[0])
 
     # ---- helpers ---------------------------------------------------------------------------
+    def _send_fast(self, frame: bytes) -> bool:
+        sess = self.session
+        if not sess:
+            return False
+        try:
+            sess.send_fast(frame)
+            return True
+        except Exception as e:  # noqa: BLE001
+            if self.link:
+                self.link.drop(sess, f"send failed: {e}")
+            return False
+
     def _send(self, frame: bytes) -> bool:
         sess = self.session
         if not sess:
@@ -191,6 +233,7 @@ class Core:
         if not self.sharing:
             self._reset_mode()
             self.outbox.cancel()
+            self.synced_key = None  # the clipboards may drift apart while not sharing
 
     def _set_enabled(self, value: bool) -> None:
         if value == self.enabled:
@@ -230,14 +273,31 @@ class Core:
 
     def _remember(self, entry: dict) -> None:
         """Add a clipboard entry to the history (newest first, no duplicates)."""
-        key = entry.get("text") if entry["kind"] == "text" else tuple(entry["paths"])
+        if entry["kind"] == "image":
+            entry["hash"] = hashlib.sha256(entry["data"]).hexdigest()
+            entry.setdefault("size", image_size(entry["mime"], entry["data"]))
+        key = self._history_key(entry)
         for old in list(self.history):
-            okey = old.get("text") if old["kind"] == "text" else tuple(old["paths"])
-            if old["kind"] == entry["kind"] and okey == key:
+            if old["kind"] == entry["kind"] and self._history_key(old) == key:
                 self.history.remove(old)
         entry.setdefault("t", time.time())
         self.history.appendleft(entry)
+        images = [h for h in self.history if h["kind"] == "image"]
+        for old in images[HISTORY_IMAGES_MAX:]:
+            self.history.remove(old)
         self.clip_seq += 1
+
+    @staticmethod
+    def _history_key(entry: dict):
+        if entry["kind"] == "text":
+            return entry.get("text")
+        if entry["kind"] == "image":
+            return entry["hash"]
+        return tuple(entry["paths"])
+
+    def peer_takes_images(self) -> bool:
+        s = self.session
+        return bool(s and s.hello.get("images"))
 
     # ---- local input (from capture) --------------------------------------------------------
     def _on_edge(self, pos: float) -> None:
@@ -251,7 +311,7 @@ class Core:
 
     def _on_motion(self, dx: int, dy: int) -> None:
         if self.mode == SENDING:
-            self._send(P.pack(P.MOTION, int(dx), int(dy)))
+            self._send_fast(P.pack(P.MOTION, int(dx), int(dy)))
 
     def _on_button(self, button: int, pressed: bool) -> None:
         if self.mode == SENDING:
@@ -301,6 +361,7 @@ class Core:
             return
         self.session = None
         self.peer_enabled = False
+        self.synced_key = None
         self._reset_mode()
         self.outbox.cancel()
         self.inbox.abort_all()
@@ -343,21 +404,48 @@ class Core:
         elif t == P.CLIP_TEXT:
             if self.sharing and self.cfg.clipboard and self.platform.clipboard:
                 text = str(val.get("text", ""))
+                self.synced_key = self._clip_key("text", text)
                 self.platform.clipboard.set_text(text)
                 self._remember({"kind": "text", "text": text[:HISTORY_TEXT_MAX], "from": sess.name})
                 log.debug("Clipboard text received (%d chars)", len(text))
+        elif t == P.CLIP_IMAGE:
+            clip = self.platform.clipboard
+            if self.sharing and self.cfg.clipboard and clip and hasattr(clip, "set_image"):
+                mime, data = val
+                if not mime.startswith("image/") or not data:
+                    return
+                self.synced_key = self._clip_key("image", (mime, data))
+                clip.set_image(mime, data)
+                self._remember({"kind": "image", "mime": mime, "data": data, "from": sess.name})
+                log.info("Clipboard image received (%s, %d KB)", mime, len(data) // 1024)
 
     # ---- clipboard / control ---------------------------------------------------------------
+    @staticmethod
+    def _clip_key(kind: str, data):
+        if kind == "text":
+            return ("text", hashlib.sha256(str(data).replace("\r\n", "\n").encode()).hexdigest())
+        if kind == "image":
+            return ("image", hashlib.sha256(data[1]).hexdigest())
+        return ("files", tuple(data))
+
     def _on_clip(self, kind: str, data) -> None:
         if kind == "text":
             if data:
                 self._remember({"kind": "text", "text": str(data)[:HISTORY_TEXT_MAX], "from": "here"})
         elif kind == "files" and data:
             self._remember({"kind": "files", "paths": list(data), "from": "here"})
+        elif kind == "image" and data and data[1]:
+            self._remember({"kind": "image", "mime": data[0], "data": data[1], "from": "here"})
         if not self.sharing:
             return
+        key = self._clip_key(kind, data)
+        if key == self.synced_key:
+            return  # the other machine already has exactly this (an app announced one copy twice, or an echo)
+        self.synced_key = key
         if kind == "text" and self.cfg.clipboard:
             self.outbox.submit("text", data)
+        elif kind == "image" and self.cfg.clipboard and self.peer_takes_images():
+            self.outbox.submit("image", data)
         elif kind == "files" and self.cfg.files:
             self.outbox.submit("files", list(data))
 
@@ -374,6 +462,11 @@ class Core:
         if entry["kind"] == "text":
             clip.set_text(entry["text"])
             payload = ("text", entry["text"])
+        elif entry["kind"] == "image":
+            if not hasattr(clip, "set_image"):
+                return "error: this machine cannot paste images"
+            clip.set_image(entry["mime"], entry["data"])
+            payload = ("image", (entry["mime"], entry["data"]))
         else:
             missing = [p for p in entry["paths"] if not os.path.exists(p)]
             if missing:
@@ -383,7 +476,11 @@ class Core:
         self.history.remove(entry)
         self.history.appendleft(entry)
         self.clip_seq += 1
-        if self.sharing and (self.cfg.clipboard if payload[0] == "text" else self.cfg.files):
+        wanted = self.cfg.files if payload[0] == "files" else self.cfg.clipboard
+        if payload[0] == "image" and not self.peer_takes_images():
+            wanted = False
+        if self.sharing and wanted:
+            self.synced_key = self._clip_key(*payload)
             self.outbox.submit(*payload)  # copying from the history also reaches the other machine
         return "ok"
 

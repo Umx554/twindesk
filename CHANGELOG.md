@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.4.0 (2026-12-07)
+
+- **Pictures on the clipboard:** copied images (screenshots, "Copy image" in a browser, Paint)
+  now sync both ways and show in Malaang's history, up to 15 MB. Windows offers them as PNG and
+  as a bitmap, so every app can paste them.
+- **Smoother mouse on weak Wi-Fi:** mouse motion also travels as encrypted UDP packets on port
+  24800. A lost packet no longer freezes the cursor while TCP resends it. Falls back to TCP when
+  UDP doesn't get through.
+- **Fixes:**
+    - a copy that an app announced twice was sent twice, and the second one echoed back
+    - Linux could echo a received clipboard back when `wl-paste` reported it more than once
+- **Docs:** `docs/network-troubleshooting.md` for slow or freezing connections.
+- Compatible with 0.3.0: the new features turn on only when both laptops run 0.4.0.
+
 ## 0.3.0 (2026-12-07)
 
 - **Renamed** the project from "Bridge" to **TwinDesk**. The command is now `twindesk`.

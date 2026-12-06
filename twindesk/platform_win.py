@@ -155,7 +155,7 @@ NIIF_INFO, NIIF_NOSOUND = 0x1, 0x10
 MF_STRING, MF_GRAYED, MF_SEPARATOR = 0x0, 0x1, 0x800
 TPM_RIGHTBUTTON, TPM_BOTTOMALIGN, TPM_NONOTIFY, TPM_RETURNCMD = 0x2, 0x20, 0x80, 0x100
 SPI_SETCURSORS = 0x57
-CF_UNICODETEXT, CF_HDROP = 13, 15
+CF_UNICODETEXT, CF_HDROP, CF_DIB = 13, 15, 8
 GMEM_MOVEABLE = 0x2
 HWND_MESSAGE = wt.HWND(-3)
 SM_CXSCREEN, SM_CYSCREEN, SM_CXSMICON = 0, 1, 49
@@ -540,8 +540,54 @@ class WinInjector:
 
 
 # ---- clipboard ------------------------------------------------------------------------------
+def dib_to_png(dib: bytes) -> bytes:
+    """A CF_DIB clipboard bitmap (BITMAPINFO + pixels) as PNG bytes."""
+    import io
+
+    from PIL import Image
+    hdr_size = int.from_bytes(dib[0:4], "little")
+    bits = int.from_bytes(dib[14:16], "little")
+    compression = int.from_bytes(dib[16:20], "little")
+    colors = int.from_bytes(dib[32:36], "little") or (1 << bits if bits <= 8 else 0)
+    masks = 12 if compression == 3 and hdr_size == 40 else 0  # BI_BITFIELDS after a plain header
+    offset = 14 + hdr_size + masks + colors * 4
+    bmp = b"BM" + (14 + len(dib)).to_bytes(4, "little") + b"\0\0\0\0" + offset.to_bytes(4, "little") + dib
+    im = Image.open(io.BytesIO(bmp))
+    im.load()
+    if im.mode == "RGBA" and im.getextrema()[3] == (0, 0):
+        im = im.convert("RGB")  # 32-bit bitmaps usually carry an empty alpha channel
+    out = io.BytesIO()
+    im.save(out, "PNG")
+    return out.getvalue()
+
+
+def image_to_png_and_dib(data: bytes) -> tuple[bytes, bytes]:
+    """Any picture Pillow can read, as (PNG bytes, CF_DIB bytes). Transparency becomes white in the DIB."""
+    import io
+
+    from PIL import Image
+    im = Image.open(io.BytesIO(data))
+    im.load()
+    if im.format == "PNG":
+        png = data
+    else:
+        buf = io.BytesIO()
+        im.save(buf, "PNG")
+        png = buf.getvalue()
+    if im.mode in ("RGBA", "LA", "P", "PA"):
+        rgba = im.convert("RGBA")
+        flat = Image.new("RGB", rgba.size, (255, 255, 255))
+        flat.paste(rgba, mask=rgba.getchannel("A"))
+    else:
+        flat = im.convert("RGB")
+    buf = io.BytesIO()
+    flat.save(buf, "BMP")
+    return png, buf.getvalue()[14:]  # drop BITMAPFILEHEADER
+
+
 class WinClipboard:
     MAX_TEXT = 8 * 1024 * 1024
+    MAX_IMAGE = 15 * 1024 * 1024
 
     def __init__(self, cfg):
         self.cfg = cfg
@@ -553,6 +599,7 @@ class WinClipboard:
         self._wndproc = WNDPROC(self._on_wnd)
         self.fmt_exclude = RegisterClipboardFormatW("ExcludeClipboardContentFromMonitorProcessing")
         self.fmt_effect = RegisterClipboardFormatW("Preferred DropEffect")
+        self.fmt_png = RegisterClipboardFormatW("PNG")
 
     def start(self, callback) -> None:
         self.cb = callback
@@ -635,15 +682,60 @@ class WinClipboard:
                     finally:
                         GlobalUnlock(h)
                     return ("text", text)
-            return None
+            return self._read_image()
         finally:
             CloseClipboard()
+
+    def _raw(self, fmt: int) -> bytes | None:
+        h = GetClipboardData(fmt)
+        p = GlobalLock(h) if h else None
+        if not p:
+            return None
+        try:
+            size = GlobalSize(h)
+            if size > self.MAX_IMAGE * 4:
+                log.info("Copied image too large to sync")
+                return None
+            return ctypes.string_at(p, size)
+        finally:
+            GlobalUnlock(h)
+
+    def _read_image(self):
+        """A copied picture as ("image", ("image/png", bytes)), or None. The clipboard is open."""
+        try:
+            if IsClipboardFormatAvailable(self.fmt_png):  # browsers, Snipping Tool, Office
+                data = self._raw(self.fmt_png)
+                if data and data[:8] == b"\x89PNG\r\n\x1a\n":
+                    return self._image_result(data)
+            if IsClipboardFormatAvailable(CF_DIB):  # Print Screen, Paint and most other apps
+                dib = self._raw(CF_DIB)
+                if dib and len(dib) > 40:
+                    return self._image_result(dib_to_png(dib))
+        except ImportError:
+            log.warning("Pillow is missing, so copied pictures are not shared (py -m pip install pillow)")
+        except Exception:  # noqa: BLE001 - an odd bitmap must not break the clipboard watcher
+            log.exception("Could not read the copied picture")
+        return None
+
+    def _image_result(self, png: bytes):
+        if len(png) > self.MAX_IMAGE:
+            log.info("Copied image too large to sync (%d MB)", len(png) >> 20)
+            return None
+        return ("image", ("image/png", png))
 
     def set_text(self, text: str) -> None:
         self._queue("text", text)
 
     def set_files(self, paths) -> None:
         self._queue("files", list(paths))
+
+    def set_image(self, mime: str, data: bytes) -> None:
+        try:
+            png, dib = image_to_png_and_dib(data)
+        except Exception as e:  # noqa: BLE001
+            log.warning("Could not paste the received picture (%s): %s", mime, e)
+            return
+        self._queue("image", (png, dib))
 
     def _queue(self, kind, data) -> None:
         self.jobs.append((kind, data))
@@ -667,6 +759,10 @@ class WinClipboard:
             if kind == "text":
                 text = data.replace("\r\n", "\n").replace("\n", "\r\n")
                 self._put(CF_UNICODETEXT, (text + "\0").encode("utf-16-le"))
+            elif kind == "image":
+                png, dib = data
+                self._put(CF_DIB, dib)
+                self._put(self.fmt_png, png)
             else:
                 names = ("\0".join(os.path.normpath(p) for p in data) + "\0\0").encode("utf-16-le")
                 self._put(CF_HDROP, struct.pack("<IiiII", 20, 0, 0, 0, 1) + names)  # DROPFILES, wide

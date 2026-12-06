@@ -5,7 +5,7 @@
 TwinDesk lets a Windows laptop and a Linux (Hyprland/Wayland) laptop behave like one desk:
 
 - **Mouse:** push the mouse past the edge of the Windows screen and it carries on, on the Linux screen.
-- **Clipboard:** copy text or files on one laptop and paste them on the other.
+- **Clipboard:** copy text, pictures or files on one laptop and paste them on the other.
 - **Keyboards:** each laptop keeps its own keyboard.
 
 <p align="center"><img src="docs/twindesk-states.png" alt="Malaang the parrot: sharing, waiting, mouse on the other laptop, switched off" width="640"></p>
@@ -21,6 +21,7 @@ of both screens. He is the on/off switch and the status light, and he remembers 
   dragging all work.
 - **Shared clipboard.**
     - Text copies both ways, with line endings converted for each system.
+    - Pictures (screenshots, "Copy image" in a browser, Paint, ...) copy both ways, up to 15 MB.
     - Copied files and whole folders, up to 2 GB per copy, transfer in the background and paste
       into Explorer or Nautilus.
 - **Malaang the parrot** on both laptops:
@@ -56,6 +57,10 @@ holds its own cursor in place and streams the mouse movement to Linux.
 
 **On Linux**, the movement drives a virtual mouse. Hyprland's IPC places the cursor and detects
 when it should come back.
+
+Mouse motion also travels as encrypted UDP packets on port 24800 when UDP gets through. On a
+weak Wi-Fi link a lost packet then costs a few pixels of movement instead of freezing the cursor
+until TCP resends it; without UDP everything stays on TCP.
 
 Mouse events and clipboard or file data use separate encrypted channels, so a big file never
 makes the mouse lag.
@@ -179,6 +184,8 @@ likely to change:
 | The handshake fails in the log | The pairing keys differ: compare `twindesk key` on both laptops. |
 | Cursor too fast or slow on Linux | Change `sensitivity` in `~/.config/hypr/twindesk.lua` (or `twindesk.conf`), then run `hyprctl reload`. |
 | Pasting files does nothing | The files are always in `~/TwinDesk/Incoming`. Try `linux_file_clip_type = "text/uri-list"`. |
+| Mouse freezes, then jumps back to Windows; files copy slowly | The Wi-Fi between the laptops is losing packets. See [docs/network-troubleshooting.md](docs/network-troubleshooting.md). |
+| Text you only *select* ends up on the other laptop | The app copies on select, so it really is on the clipboard. In Claude Code, run `/config` and turn off **Copy on select**. TwinDesk itself ignores the Linux "select to paste" selection. |
 
 **Logs:** `%APPDATA%\twindesk\twindesk.log` on Windows and `~/.config/twindesk/twindesk.log` on Linux.
 Run `twindesk run -v` for debug output.
@@ -198,6 +205,7 @@ Run `twindesk run -v` for debug output.
 python tests/test_loopback.py      # both machines simulated in one process (any OS)
 python tests/test_linux_logic.py   # Linux injector + Hyprland logic with fakes (any OS)
 python tests/test_hypr_ipc.py      # Hyprland Lua / classic dispatcher selection (any OS)
+python tests/test_udp.py           # UDP fast path: replayed, forged and foreign packets are dropped
 py tests/test_windows_live.py      # real Windows hook + clipboard (moves the cursor briefly)
 ```
 
