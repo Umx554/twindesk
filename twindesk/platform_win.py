@@ -270,14 +270,14 @@ class WinShell:
         self.park = (0, 0)
         self.hidden = False
         self.state = "waiting"
-        self.tooltip = "Malaang"
+        self.tooltip = "TwinDesk"
         self.notes: deque = deque()
         self.icons: dict = {}
         self._hook = None
         self._hook_proc = HOOKPROC(self._on_hook)
         self._wndproc = WNDPROC(self._on_wnd)
         self._taskbar_msg = RegisterWindowMessageW("TaskbarCreated")
-        self.accept_injected = os.environ.get("MALAANG_ACCEPT_INJECTED") == "1"  # tests only
+        self.accept_injected = os.environ.get("TWINDESK_ACCEPT_INJECTED") == "1"  # tests only
         self._thread = None
 
     def start(self, core) -> None:
@@ -296,7 +296,7 @@ class WinShell:
             self._thread.join(2)
 
     def _run(self) -> None:
-        self.hwnd = _make_window("MalaangTrayWindow", self._wndproc)
+        self.hwnd = _make_window("TwinDeskTrayWindow", self._wndproc)
         size = GetSystemMetrics(SM_CXSMICON) or 16
         self.icons = {k: make_icon(v, size) for k, v in STATE_COLORS.items()}
         self._tray(NIM_ADD)
@@ -452,13 +452,13 @@ class WinShell:
     def _menu(self) -> None:
         core = self.core
         m = CreatePopupMenu()
-        AppendMenuW(m, MF_STRING | MF_GRAYED, 0, core.status_text() if core else "Malaang")
+        AppendMenuW(m, MF_STRING | MF_GRAYED, 0, core.status_text() if core else "TwinDesk")
         AppendMenuW(m, MF_SEPARATOR, 0, None)
         AppendMenuW(m, MF_STRING, 1, f"Turn {'OFF' if core and core.enabled else 'ON'}\t{self.cfg.hotkey.title()}")
         AppendMenuW(m, MF_STRING, 2, "Open received files")
         AppendMenuW(m, MF_STRING, 3, "Open log")
         AppendMenuW(m, MF_SEPARATOR, 0, None)
-        AppendMenuW(m, MF_STRING, 9, "Quit Malaang")
+        AppendMenuW(m, MF_STRING, 9, "Quit TwinDesk")
         pt = wt.POINT()
         GetCursorPos(ctypes.byref(pt))
         SetForegroundWindow(self.hwnd)
@@ -472,7 +472,7 @@ class WinShell:
             os.makedirs(self.cfg.incoming_dir, exist_ok=True)
             os.startfile(self.cfg.incoming_dir)
         elif cmd == 3:
-            os.startfile(os.path.join(os.path.dirname(self.cfg.path), "malaang.log"))
+            os.startfile(os.path.join(os.path.dirname(self.cfg.path), "twindesk.log"))
         elif cmd == 9:
             core.post(("quit",))
 
@@ -564,7 +564,7 @@ class WinClipboard:
             PostMessageW(self.hwnd, WM_CLOSE, 0, 0)
 
     def _run(self) -> None:
-        self.hwnd = _make_window("MalaangClipboardWindow", self._wndproc, HWND_MESSAGE)
+        self.hwnd = _make_window("TwinDeskClipboardWindow", self._wndproc, HWND_MESSAGE)
         if not AddClipboardFormatListener(self.hwnd):
             log.error("Could not watch the clipboard (error %d)", ctypes.get_last_error())
         self.ready.set()

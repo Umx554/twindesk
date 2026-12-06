@@ -90,7 +90,7 @@ class Core:
                 peer += f" | {s.name} is OFF (both must be ON to share)"
         where = {LOCAL: "cursor here", SENDING: "cursor on the other machine",
                  RECEIVING: "other machine's cursor is here"}[self.mode]
-        return f"Malaang {state} | {peer} | {where}"
+        return f"TwinDesk {state} | {peer} | {where}"
 
     def state_dict(self) -> dict:
         s = self.session
@@ -200,11 +200,11 @@ class Core:
         self._send(P.pack(P.ENABLED, {"enabled": value}))
         log.info("This machine switched %s", "ON" if value else "OFF")
         if not value:
-            self.notify("Malaang", "Switched OFF: sharing stopped")
+            self.notify("TwinDesk", "Switched OFF: sharing stopped")
         elif self.sharing:
-            self.notify("Malaang", f"Switched ON: sharing with {self.peer_name()}")
+            self.notify("TwinDesk", f"Switched ON: sharing with {self.peer_name()}")
         else:
-            self.notify("Malaang", f"Switched ON: waiting for {self.peer_name()} to switch on too")
+            self.notify("TwinDesk", f"Switched ON: waiting for {self.peer_name()} to switch on too")
         self._update_ui()
 
     def _set_peer_enabled(self, value: bool) -> None:
@@ -215,11 +215,11 @@ class Core:
         name = self.peer_name()
         log.info("%s switched %s", name, "ON" if value else "OFF")
         if value and not self.enabled:
-            self.notify("Malaang", f"{name} wants to share: switch this side on to connect")
+            self.notify("TwinDesk", f"{name} wants to share: switch this side on to connect")
         elif value:
-            self.notify("Malaang", f"{name} switched on: sharing is active")
+            self.notify("TwinDesk", f"{name} switched on: sharing is active")
         elif self.enabled:
-            self.notify("Malaang", f"{name} switched off: sharing paused")
+            self.notify("TwinDesk", f"{name} switched off: sharing paused")
         self._update_ui()
 
     def _leave_to_peer(self, pos: float) -> None:
@@ -270,18 +270,18 @@ class Core:
         if peer_side and OPPOSITE.get(self.cfg.peer_side) != peer_side:
             log.warning("Layout mismatch: this machine says the peer is %s, the peer says we are %s",
                         self.cfg.peer_side, peer_side)
-            self.notify("Malaang: check layout",
+            self.notify("TwinDesk: check layout",
                         f"peer_side here is '{self.cfg.peer_side}', on {sess.name} it is '{peer_side}'. "
                         "They should be opposites.")
         if not sess.hello.get("can_receive", True):
             log.warning("%s cannot move its cursor (see its log); mouse sharing is paused", sess.name)
         self._send(P.pack(P.ENABLED, {"enabled": self.enabled}))
         if self.sharing:
-            self.notify("Malaang", f"Connected to {sess.name}: sharing is active")
+            self.notify("TwinDesk", f"Connected to {sess.name}: sharing is active")
         elif self.enabled:
-            self.notify("Malaang", f"Connected to {sess.name}: waiting for it to switch on")
+            self.notify("TwinDesk", f"Connected to {sess.name}: waiting for it to switch on")
         else:
-            self.notify("Malaang", f"Connected to {sess.name} (this side is switched off)")
+            self.notify("TwinDesk", f"Connected to {sess.name} (this side is switched off)")
         self._update_ui()
 
     def _on_stalled(self, sess) -> None:
@@ -293,7 +293,7 @@ class Core:
         was_sending = self.mode == SENDING
         self._reset_mode()
         if was_sending:
-            self.notify("Malaang", f"Slow connection to {sess.name}: mouse returned to this screen")
+            self.notify("TwinDesk", f"Slow connection to {sess.name}: mouse returned to this screen")
         self._update_ui()
 
     def _on_disconnected(self, sess, reason: str) -> None:
@@ -304,7 +304,7 @@ class Core:
         self._reset_mode()
         self.outbox.cancel()
         self.inbox.abort_all()
-        self.notify("Malaang", f"Disconnected from {sess.name}")
+        self.notify("TwinDesk", f"Disconnected from {sess.name}")
         self._update_ui()
 
     def _on_net(self, sess, t: int, val) -> None:
@@ -400,7 +400,7 @@ class Core:
             self._set_enabled(not self.enabled)
         elif cmd == "quit":
             self.running = False
-            resp = "Malaang is quitting"
+            resp = "TwinDesk is quitting"
         elif cmd == "state":
             resp = json.dumps(self.state_dict(), ensure_ascii=False)
         elif cmd in ("copy", "forget"):

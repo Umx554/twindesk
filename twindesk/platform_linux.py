@@ -21,7 +21,7 @@ from . import protocol as P
 from .geometry import at_edge, edge_fraction, entry_point, toward
 from .log import log
 
-VIRTUAL_MOUSE_NAME = "malaang-virtual-mouse"
+VIRTUAL_MOUSE_NAME = "twindesk-virtual-mouse"
 
 
 # ---- Hyprland IPC ---------------------------------------------------------------------------
@@ -140,12 +140,12 @@ class UInputInjector:
             self.ui = UInput(caps, name=VIRTUAL_MOUSE_NAME)
         except Exception as ex:  # noqa: BLE001
             log.error("Cannot create the virtual mouse (%s). Run linux/setup.sh, which gives you access "
-                      "to /dev/uinput, then restart Malaang.", ex)
+                      "to /dev/uinput, then restart TwinDesk.", ex)
             return
         try:
             self._bounds(force=True)
         except Exception as ex:  # noqa: BLE001
-            log.error("Cannot talk to Hyprland (%s). Start Malaang from Hyprland (exec-once) so it can "
+            log.error("Cannot talk to Hyprland (%s). Start TwinDesk from Hyprland (exec-once) so it can "
                       "see HYPRLAND_INSTANCE_SIGNATURE.", ex)
             return
         self.can_receive = True
@@ -351,10 +351,10 @@ class LinuxUI:
     def __init__(self):
         self.notify_bin = shutil.which("notify-send")
         rt = os.environ.get("XDG_RUNTIME_DIR") or "/tmp"
-        self.state_file = os.path.join(rt, "malaang.state")
+        self.state_file = os.path.join(rt, "twindesk.state")
 
     def set_state(self, state: str, detail: str) -> None:
-        try:  # handy for a Waybar custom module: cat $XDG_RUNTIME_DIR/malaang.state
+        try:  # handy for a Waybar custom module: cat $XDG_RUNTIME_DIR/twindesk.state
             with open(self.state_file, "w") as f:
                 f.write(f"{state}\n{detail}\n")
         except OSError:
@@ -362,14 +362,14 @@ class LinuxUI:
 
     def notify(self, title: str, msg: str) -> None:
         if self.notify_bin:
-            subprocess.Popen([self.notify_bin, "-a", "Malaang", "-t", "3000", title, msg],
+            subprocess.Popen([self.notify_bin, "-a", "TwinDesk", "-t", "3000", title, msg],
                              stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
 
 class LinuxPlatform:
     def __init__(self, cfg):
         if not os.environ.get("WAYLAND_DISPLAY"):
-            log.warning("WAYLAND_DISPLAY is not set; start Malaang from Hyprland (exec-once)")
+            log.warning("WAYLAND_DISPLAY is not set; start TwinDesk from Hyprland (exec-once)")
         self.ipc = HyprIPC()
         self.capture = None  # v1: the mouse is paired to the Windows machine
         self.injector = UInputInjector(cfg, self.ipc)

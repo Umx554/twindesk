@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Malaang setup for Omarchy / Arch Linux + Hyprland.
+# TwinDesk setup for Omarchy / Arch Linux + Hyprland.
 #   bash linux/setup.sh <PAIRING-KEY> [left|right|top|bottom]
 # The second argument is where the WINDOWS laptop sits, seen from this one (default: left).
 set -euo pipefail
@@ -7,35 +7,37 @@ set -euo pipefail
 KEY="${1:-}"
 PEER_SIDE="${2:-left}"
 SRC="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-APP="$HOME/.local/share/malaang"
-BIN="$HOME/.local/bin/malaang"
+APP="$HOME/.local/share/twindesk"
+BIN="$HOME/.local/bin/twindesk"
 HYPR="$HOME/.config/hypr"
-CFG="${XDG_CONFIG_HOME:-$HOME/.config}/malaang/config.toml"
+CFG="${XDG_CONFIG_HOME:-$HOME/.config}/twindesk/config.toml"
 PORT=24800
 
 say()  { printf '\n\033[1;34m==>\033[0m %s\n' "$*"; }
 warn() { printf '\033[1;33mWARNING:\033[0m %s\n' "$*"; }
 
-# Malaang was called Bridge before v0.3: carry its config (pairing key) over and remove the old install.
-OLD_CFG_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/bridge"
-if [ ! -f "$CFG" ] && [ -f "$OLD_CFG_DIR/config.toml" ]; then
-  mkdir -p "$(dirname "$CFG")"
-  cp "$OLD_CFG_DIR/config.toml" "$(dirname "$CFG")/"
-  [ -f "$OLD_CFG_DIR/parrot.json" ] && cp "$OLD_CFG_DIR/parrot.json" "$(dirname "$CFG")/"
-  echo "ok: carried over your Bridge config and pairing key"
-fi
-if [ -e "$HOME/.local/bin/bridge" ] || [ -e "$HYPR/bridge.lua" ] || [ -e "$HYPR/bridge.conf" ]; then
-  pkill -f "bridge parrot" 2>/dev/null || true
-  "$HOME/.local/bin/bridge" quit >/dev/null 2>&1 || true
-  rm -rf "$HOME/.local/share/bridge" "$HOME/.local/bin/bridge" "$HYPR/bridge.lua" "$HYPR/bridge.conf"
-  sed -i '/^-- Bridge (mouse\/clipboard sharing with Windows)$/d; /^require("hypr.bridge")$/d' "$HYPR/hyprland.lua" 2>/dev/null || true
-  sed -i "\#source = $HYPR/bridge.conf#d; /^\# Bridge (mouse\/clipboard sharing with Windows)\$/d" "$HYPR/hyprland.conf" 2>/dev/null || true
-  echo "ok: removed the old Bridge install"
-fi
+# Earlier names of TwinDesk: carry their config (pairing key) over and remove the old install.
+for OLD in malaang bridge; do
+  OLD_CFG_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/$OLD"
+  if [ ! -f "$CFG" ] && [ -f "$OLD_CFG_DIR/config.toml" ]; then
+    mkdir -p "$(dirname "$CFG")"
+    cp "$OLD_CFG_DIR/config.toml" "$(dirname "$CFG")/"
+    [ -f "$OLD_CFG_DIR/parrot.json" ] && cp "$OLD_CFG_DIR/parrot.json" "$(dirname "$CFG")/"
+    echo "ok: carried over your $OLD config and pairing key"
+  fi
+  if [ -e "$HOME/.local/bin/$OLD" ] || [ -e "$HYPR/$OLD.lua" ] || [ -e "$HYPR/$OLD.conf" ]; then
+    pkill -f "$OLD parrot" 2>/dev/null || true
+    "$HOME/.local/bin/$OLD" quit >/dev/null 2>&1 || true
+    rm -rf "$HOME/.local/share/$OLD" "$HOME/.local/bin/$OLD" "$HYPR/$OLD.lua" "$HYPR/$OLD.conf"
+    sed -i "/^-- ${OLD^} (mouse\/clipboard sharing with Windows)\$/d; /^require(\"hypr.$OLD\")\$/d" "$HYPR/hyprland.lua" 2>/dev/null || true
+    sed -i "\#source = $HYPR/$OLD.conf#d; /^\# ${OLD^} (mouse\/clipboard sharing with Windows)\$/d" "$HYPR/hyprland.conf" 2>/dev/null || true
+    echo "ok: removed the old $OLD install"
+  fi
+done
 
 if [ -z "$KEY" ] && [ ! -f "$CFG" ]; then
   echo "usage: bash $0 <PAIRING-KEY> [left|right|top|bottom]"
-  echo "Get the key on Windows with:  .\malaang.cmd key"
+  echo "Get the key on Windows with:  .\twindesk.cmd key"
   exit 1
 fi
 [ "$(id -u)" -ne 0 ] || { echo "Run this as your normal user (it uses sudo when needed)."; exit 1; }
@@ -43,12 +45,12 @@ fi
 say "Installing packages (python, evdev, cryptography, wl-clipboard, libnotify, GTK4 + layer-shell for the parrot)"
 sudo pacman -S --needed --noconfirm python python-evdev python-cryptography wl-clipboard libnotify python-gobject gtk4 gtk4-layer-shell python-cairo
 
-say "Allowing Malaang to create a virtual mouse (/dev/uinput)"
-sudo rm -f /etc/udev/rules.d/60-bridge-uinput.rules /etc/modules-load.d/bridge-uinput.conf  # pre-v0.3 names
-echo uinput | sudo tee /etc/modules-load.d/malaang-uinput.conf >/dev/null
+say "Allowing TwinDesk to create a virtual mouse (/dev/uinput)"
+sudo rm -f /etc/udev/rules.d/60-{bridge,malaang}-uinput.rules /etc/modules-load.d/{bridge,malaang}-uinput.conf  # earlier names
+echo uinput | sudo tee /etc/modules-load.d/twindesk-uinput.conf >/dev/null
 sudo modprobe uinput
-sudo tee /etc/udev/rules.d/60-malaang-uinput.rules >/dev/null <<'EOF'
-# Malaang: let the logged-in user create a virtual mouse
+sudo tee /etc/udev/rules.d/60-twindesk-uinput.rules >/dev/null <<'EOF'
+# TwinDesk: let the logged-in user create a virtual mouse
 KERNEL=="uinput", SUBSYSTEM=="misc", TAG+="uaccess", OPTIONS+="static_node=uinput"
 EOF
 sudo udevadm control --reload-rules
@@ -56,13 +58,13 @@ sudo udevadm trigger --name-match=uinput 2>/dev/null || true
 sudo setfacl -m "u:$USER:rw" /dev/uinput 2>/dev/null || true   # effective right now, no re-login
 if [ -w /dev/uinput ]; then echo "ok: /dev/uinput is writable"; else warn "/dev/uinput is not writable yet; reboot once."; fi
 
-say "Installing Malaang to $APP"
+say "Installing TwinDesk to $APP"
 rm -rf "$APP"
 mkdir -p "$APP" "$(dirname "$BIN")"
-cp -r "$SRC/malaang" "$APP/"
+cp -r "$SRC/twindesk" "$APP/"
 cat > "$BIN" <<EOF
 #!/bin/sh
-PYTHONPATH="$APP\${PYTHONPATH:+:\$PYTHONPATH}" exec python3 -m malaang "\$@"
+PYTHONPATH="$APP\${PYTHONPATH:+:\$PYTHONPATH}" exec python3 -m twindesk "\$@"
 EOF
 chmod +x "$BIN"
 
@@ -76,8 +78,8 @@ fi
 say "Firewall"
 if command -v ufw >/dev/null 2>&1 && sudo ufw status | grep -q "Status: active"; then
   for net in 10.0.0.0/8 172.16.0.0/12 192.168.0.0/16; do
-    sudo ufw allow from "$net" to any port "$PORT" proto tcp comment 'Malaang' >/dev/null
-    sudo ufw allow from "$net" to any port "$PORT" proto udp comment 'Malaang discovery' >/dev/null
+    sudo ufw allow from "$net" to any port "$PORT" proto tcp comment 'TwinDesk' >/dev/null
+    sudo ufw allow from "$net" to any port "$PORT" proto udp comment 'TwinDesk discovery' >/dev/null
   done
   echo "ok: opened port $PORT (tcp+udp) for the local network only"
 else
@@ -91,68 +93,68 @@ say "Hyprland integration"
 if hyprctl binds -j 2>/dev/null | python3 -c '
 import json, sys
 b = json.load(sys.stdin)
-sys.exit(0 if any(x.get("modmask") == int(sys.argv[1]) and x.get("key", "").upper() == sys.argv[2] and "malaang" not in str(x.get("arg", "")) + str(x.get("description", "")) for x in b) else 1)
+sys.exit(0 if any(x.get("modmask") == int(sys.argv[1]) and x.get("key", "").upper() == sys.argv[2] and "twindesk" not in str(x.get("arg", "")) + str(x.get("description", "")) for x in b) else 1)
 ' "$HOTKEY_MODMASK" "$HOTKEY_KEY"; then
   warn "${HOTKEY_MODS// /+}+$HOTKEY_KEY is already used by another binding; change it in the generated Hyprland file"
 fi
 mkdir -p "$HYPR"
 if [ -f "$HYPR/hyprland.lua" ]; then
   # Hyprland >= 0.55 with a Lua config (Omarchy "quattro" and later)
-  cat > "$HYPR/malaang.lua" <<LUA
--- Malaang (generated by linux/setup.sh): mouse/clipboard sharing with Windows.
-local malaang = "$BIN"
-hl.on("hyprland.start", function() hl.exec_cmd(malaang .. " run"); hl.exec_cmd("sleep 1 && " .. malaang .. " parrot") end)
-hl.bind("${HOTKEY_MODS// / + } + $HOTKEY_KEY", hl.dsp.exec_cmd(malaang .. " toggle"), { description = "Malaang: share mouse with Windows on/off" })
+  cat > "$HYPR/twindesk.lua" <<LUA
+-- TwinDesk (generated by linux/setup.sh): mouse/clipboard sharing with Windows.
+local twindesk = "$BIN"
+hl.on("hyprland.start", function() hl.exec_cmd(twindesk .. " run"); hl.exec_cmd("sleep 1 && " .. twindesk .. " parrot") end)
+hl.bind("${HOTKEY_MODS// / + } + $HOTKEY_KEY", hl.dsp.exec_cmd(twindesk .. " toggle"), { description = "TwinDesk: share mouse with Windows on/off" })
 -- The Windows mouse already has Windows' acceleration applied; don't accelerate it twice.
-hl.device({ name = "malaang-virtual-mouse", accel_profile = "flat", sensitivity = 0 })
+hl.device({ name = "twindesk-virtual-mouse", accel_profile = "flat", sensitivity = 0 })
 LUA
-  if ! grep -qF 'require("hypr.malaang")' "$HYPR/hyprland.lua"; then
-    cp "$HYPR/hyprland.lua" "$HYPR/hyprland.lua.bak-malaang"
-    printf '\n-- Malaang (mouse/clipboard sharing with Windows)\nrequire("hypr.malaang")\n' >> "$HYPR/hyprland.lua"
-    echo "ok: added require(\"hypr.malaang\") to hyprland.lua (backup: hyprland.lua.bak-malaang)"
+  if ! grep -qF 'require("hypr.twindesk")' "$HYPR/hyprland.lua"; then
+    cp "$HYPR/hyprland.lua" "$HYPR/hyprland.lua.bak-twindesk"
+    printf '\n-- TwinDesk (mouse/clipboard sharing with Windows)\nrequire("hypr.twindesk")\n' >> "$HYPR/hyprland.lua"
+    echo "ok: added require(\"hypr.twindesk\") to hyprland.lua (backup: hyprland.lua.bak-twindesk)"
   fi
-  echo "ok: wrote $HYPR/malaang.lua"
+  echo "ok: wrote $HYPR/twindesk.lua"
 else
-  cat > "$HYPR/malaang.conf" <<CONF
-# Malaang (generated by linux/setup.sh)
+  cat > "$HYPR/twindesk.conf" <<CONF
+# TwinDesk (generated by linux/setup.sh)
 exec-once = $BIN run
 exec-once = sleep 1 && $BIN parrot
 bind = $HOTKEY_MODS, $HOTKEY_KEY, exec, $BIN toggle
 
 # The Windows mouse already has Windows' acceleration applied; don't accelerate it twice.
 device {
-    name = malaang-virtual-mouse
+    name = twindesk-virtual-mouse
     accel_profile = flat
     sensitivity = 0
 }
 CONF
-  if ! grep -qF "source = $HYPR/malaang.conf" "$HYPR/hyprland.conf" 2>/dev/null; then
-    [ -f "$HYPR/hyprland.conf" ] && cp "$HYPR/hyprland.conf" "$HYPR/hyprland.conf.bak-malaang"
-    printf '\n# Malaang (mouse/clipboard sharing with Windows)\nsource = %s\n' "$HYPR/malaang.conf" >> "$HYPR/hyprland.conf"
-    echo "ok: added 'source = $HYPR/malaang.conf' to hyprland.conf (backup: hyprland.conf.bak-malaang)"
+  if ! grep -qF "source = $HYPR/twindesk.conf" "$HYPR/hyprland.conf" 2>/dev/null; then
+    [ -f "$HYPR/hyprland.conf" ] && cp "$HYPR/hyprland.conf" "$HYPR/hyprland.conf.bak-twindesk"
+    printf '\n# TwinDesk (mouse/clipboard sharing with Windows)\nsource = %s\n' "$HYPR/twindesk.conf" >> "$HYPR/hyprland.conf"
+    echo "ok: added 'source = $HYPR/twindesk.conf' to hyprland.conf (backup: hyprland.conf.bak-twindesk)"
   fi
-  echo "ok: wrote $HYPR/malaang.conf"
+  echo "ok: wrote $HYPR/twindesk.conf"
 fi
 hyprctl reload >/dev/null 2>&1 || true
-if hyprctl configerrors 2>/dev/null | grep -qi malaang; then
-  warn "Hyprland reports a config error in the Malaang file:"; hyprctl configerrors
+if hyprctl configerrors 2>/dev/null | grep -qi twindesk; then
+  warn "Hyprland reports a config error in the TwinDesk file:"; hyprctl configerrors
 fi
 
-say "Starting Malaang"
+say "Starting TwinDesk"
 "$BIN" quit >/dev/null 2>&1 || true
 sleep 1
 if [ -n "${HYPRLAND_INSTANCE_SIGNATURE:-}" ]; then
   # Lua dispatcher syntax first (Hyprland >= 0.55), classic syntax as fallback
   if ! hyprctl dispatch "hl.dsp.exec_cmd(\"$BIN run\")" 2>/dev/null | grep -q '^ok'; then
-    hyprctl dispatch exec "$BIN run" >/dev/null 2>&1 || warn "could not start Malaang through Hyprland; it starts at your next login"
+    hyprctl dispatch exec "$BIN run" >/dev/null 2>&1 || warn "could not start TwinDesk through Hyprland; it starts at your next login"
   fi
 else
-  warn "Not inside Hyprland; Malaang will start at your next Hyprland login."
+  warn "Not inside Hyprland; TwinDesk will start at your next Hyprland login."
 fi
 sleep 2
 "$BIN" status || true
 if [ -n "${HYPRLAND_INSTANCE_SIGNATURE:-}" ]; then
-  pkill -f "malaang parrot" 2>/dev/null || true
+  pkill -f "twindesk parrot" 2>/dev/null || true
   if ! hyprctl dispatch "hl.dsp.exec_cmd(\"$BIN parrot\")" 2>/dev/null | grep -q '^ok'; then
     hyprctl dispatch exec "$BIN parrot" >/dev/null 2>&1 || true
   fi
@@ -160,5 +162,5 @@ if [ -n "${HYPRLAND_INSTANCE_SIGNATURE:-}" ]; then
 fi
 
 echo
-echo "Done. ${HOTKEY_MODS// /+}+$HOTKEY_KEY turns sharing on/off. Log: ${XDG_CONFIG_HOME:-$HOME/.config}/malaang/malaang.log"
-echo "Received files go to ~/Malaang/Incoming (cleaned after 24h)."
+echo "Done. ${HOTKEY_MODS// /+}+$HOTKEY_KEY turns sharing on/off. Log: ${XDG_CONFIG_HOME:-$HOME/.config}/twindesk/twindesk.log"
+echo "Received files go to ~/TwinDesk/Incoming (cleaned after 24h)."

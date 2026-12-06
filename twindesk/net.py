@@ -137,7 +137,7 @@ class Link:
             raise AuthError("expected HELLO")
         if hello.get("v") != PROTOCOL_VERSION:
             raise AuthError(f"protocol version mismatch (peer {hello.get('v')}, us {PROTOCOL_VERSION}); "
-                            "update Malaang on both machines")
+                            "update TwinDesk on both machines")
         return hello
 
     # ---- readers / heartbeat ---------------------------------------------------------------
@@ -312,7 +312,7 @@ class Link:
                 if host_cfg.lower() == "auto":
                     host = self._discover(port)
                     if not host:
-                        raise ConnectionError("no Malaang peer found on the local network")
+                        raise ConnectionError("no TwinDesk peer found on the local network")
                 token = secrets.token_hex(8)
                 ch, hello = self._open(host, port, CH_INPUT, token)
                 sess = Session(ch, hello, (host, port), token)

@@ -1,4 +1,4 @@
-"""Shared, UI-independent part of Parrot: talks to the Malaang agent over its local control port,
+"""Shared, UI-independent part of Parrot: talks to the TwinDesk agent over its local control port,
 starts the agent when it isn't running, and remembers where the parrot sits on the screen."""
 from __future__ import annotations
 
@@ -40,7 +40,7 @@ def preview(item: dict, limit: int = 60) -> str:
 def summary(st: dict | None) -> tuple[str, str]:
     """(parrot state, one-line explanation)"""
     if st is None:
-        return "noagent", "Malaang isn't running: starting it…"
+        return "noagent", "TwinDesk isn't running: starting it…"
     peer = st.get("peer") or "the other laptop"
     if not st["enabled"]:
         return "off", "Switched off on this laptop"
@@ -84,7 +84,7 @@ class Agent:
             return None
 
     def start_agent(self) -> None:
-        """Start `malaang run` in the background (at most every 20 s)."""
+        """Start `twindesk run` in the background (at most every 20 s)."""
         with self._lock:
             if time.monotonic() - self._last_spawn < 20 or self.cfg is None:
                 return
@@ -93,7 +93,7 @@ class Agent:
         if "gtk4-layer-shell" in env.get("LD_PRELOAD", ""):
             env.pop("LD_PRELOAD")  # only the parrot needs it
         env["PYTHONPATH"] = PKG_PARENT + (os.pathsep + env["PYTHONPATH"] if env.get("PYTHONPATH") else "")
-        args = [sys.executable, "-m", "malaang"]
+        args = [sys.executable, "-m", "twindesk"]
         if self.config_path:
             args += ["--config", self.config_path]
         args.append("run")

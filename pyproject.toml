@@ -3,7 +3,7 @@ requires = ["setuptools>=68"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "malaang"
+name = "twindesk"
 dynamic = ["version"]
 description = "Share one mouse, the clipboard and copied files between a Windows and a Linux (Hyprland) laptop, with Malaang the parrot as the on/off switch."
 readme = "README.md"
@@ -29,13 +29,13 @@ windows = ["pillow>=10"]
 linux = ["evdev>=1.6", "PyGObject>=3.46", "pycairo>=1.25"]
 
 [project.scripts]
-malaang = "malaang.__main__:main"
+twindesk = "twindesk.__main__:main"
 
 [project.urls]
-Homepage = "https://github.com/OWNER/malaang"
+Homepage = "https://github.com/OWNER/twindesk"
 
 [tool.setuptools.packages.find]
-include = ["malaang*"]
+include = ["twindesk*"]
 
 [tool.setuptools.dynamic]
-version = { attr = "malaang.__version__" }
+version = { attr = "twindesk.__version__" }

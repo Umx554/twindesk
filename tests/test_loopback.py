@@ -11,11 +11,11 @@ import time
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
-from malaang import config as C  # noqa: E402
-from malaang import protocol as P  # noqa: E402
-from malaang.core import LOCAL, RECEIVING, SENDING, Core  # noqa: E402
-from malaang.net import Link  # noqa: E402
-from malaang.platform_null import NullPlatform  # noqa: E402
+from twindesk import config as C  # noqa: E402
+from twindesk import protocol as P  # noqa: E402
+from twindesk.core import LOCAL, RECEIVING, SENDING, Core  # noqa: E402
+from twindesk.net import Link  # noqa: E402
+from twindesk.platform_null import NullPlatform  # noqa: E402
 
 
 def free_port() -> int:
@@ -47,7 +47,7 @@ def make(cfg):
 def main() -> None:
     key = C.generate_key()
     port = free_port()
-    tmp = tempfile.mkdtemp(prefix="malaang-test-")
+    tmp = tempfile.mkdtemp(prefix="twindesk-test-")
     lin_cfg = C.Config(key=key, name="linux", listen=f"127.0.0.1:{port}", peer_side="left",
                        incoming_dir=os.path.join(tmp, "in-linux"), platform="null")
     win_cfg = C.Config(key=key, name="windows", connect=f"127.0.0.1:{port}", peer_side="right",
@@ -127,7 +127,7 @@ def main() -> None:
         core.post(("control", cmd, reply))
         return reply.get(timeout=3)
 
-    assert ctl(win, "off").startswith("Malaang OFF")
+    assert ctl(win, "off").startswith("TwinDesk OFF")
     wait(lambda: not lin.peer_enabled and not lin.sharing, "peer sees off")
     assert lin.enabled, "switching off one side must not flip the other side's own switch"
     assert not win.crossing_allowed()

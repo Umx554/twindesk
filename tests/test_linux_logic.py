@@ -31,9 +31,9 @@ class FakeUInput:
 
 sys.modules["evdev"] = types.SimpleNamespace(UInput=FakeUInput, ecodes=ecodes)
 
-from malaang import config as C  # noqa: E402
-from malaang import protocol as P  # noqa: E402
-from malaang.platform_linux import UInputInjector, desktop_bounds, file_uri, parse_uri_list  # noqa: E402
+from twindesk import config as C  # noqa: E402
+from twindesk import protocol as P  # noqa: E402
+from twindesk.platform_linux import UInputInjector, desktop_bounds, file_uri, parse_uri_list  # noqa: E402
 
 
 class FakeHypr:

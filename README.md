@@ -1,14 +1,14 @@
-# Malaang
+# TwinDesk
 
 **One mouse, one clipboard, two laptops, and a parrot on each screen.**
 
-Malaang lets a Windows laptop and a Linux (Hyprland/Wayland) laptop behave like one desk:
+TwinDesk lets a Windows laptop and a Linux (Hyprland/Wayland) laptop behave like one desk:
 
 - **Mouse:** push the mouse past the edge of the Windows screen and it carries on, on the Linux screen.
 - **Clipboard:** copy text or files on one laptop and paste them on the other.
 - **Keyboards:** each laptop keeps its own keyboard.
 
-<p align="center"><img src="docs/malaang-states.png" alt="Malaang the parrot: sharing, waiting, mouse on the other laptop, switched off" width="640"></p>
+<p align="center"><img src="docs/twindesk-states.png" alt="Malaang the parrot: sharing, waiting, mouse on the other laptop, switched off" width="640"></p>
 
 **Malaang** (Urdu/Punjabi *malang*, a carefree wanderer) is a little parrot that sits in the corner
 of both screens. He is the on/off switch and the status light, and he remembers what you've copied.
@@ -74,7 +74,7 @@ makes the mouse lag.
 **1. Windows** (where the mouse is paired). Download or clone this repository, then in PowerShell:
 
 ```powershell
-cd malaang
+cd twindesk
 powershell -ExecutionPolicy Bypass -File .\windows\install.ps1
 # Linux laptop on your LEFT instead of the right?  add:  -PeerSide left
 ```
@@ -83,7 +83,7 @@ The script:
 
 - installs the Python packages
 - creates a config with a new **pairing key** and prints the key
-- starts Malaang and the parrot
+- starts TwinDesk and Malaang the parrot
 - adds both to Windows startup
 
 **2. Linux.** Copy this folder over, or `git clone` it, then run as your normal user from a
@@ -100,7 +100,7 @@ The script:
 - lets your user create the virtual mouse (a udev rule on `/dev/uinput`)
 - opens port 24800 for the local network in `ufw`
 - adds autostart and a hotkey to Hyprland
-- starts Malaang and the parrot
+- starts TwinDesk and Malaang the parrot
 
 That's it. Switch both parrots **ON** and the ring turns green.
 
@@ -129,9 +129,9 @@ On Windows, **right-click** him for a quick menu.
 | | Windows | Linux |
 |---|---|---|
 | Switch this laptop on/off | click Malaang, **Ctrl+Alt+M**, or the tray icon | click Malaang or **Super+Alt+B** |
-| Command line | `.\malaang.cmd on / off / toggle / status / state / clear` | `malaang on / off / toggle / status / state / clear` |
-| Received files | `%USERPROFILE%\Malaang\Incoming` | `~/Malaang/Incoming` (cleaned after 24 h) |
-| Config and log | `%APPDATA%\malaang\` | `~/.config/malaang/` |
+| Command line | `.\twindesk.cmd on / off / toggle / status / state / clear` | `twindesk on / off / toggle / status / state / clear` |
+| Received files | `%USERPROFILE%\TwinDesk\Incoming` | `~/TwinDesk/Incoming` (cleaned after 24 h) |
+| Config and log | `%APPDATA%\twindesk\` | `~/.config/twindesk/` |
 
 **Tips:**
 
@@ -175,12 +175,12 @@ likely to change:
 | Symptom | Fix |
 |---|---|
 | Ring stays amber, "looking for the other laptop" | Check both laptops are on the same network. Guest or isolated Wi-Fi blocks discovery: set `connect = "<linux-ip>"` in the Windows config. On Linux, check `sudo ufw status` allows port 24800. |
-| The handshake fails in the log | The pairing keys differ: compare `malaang key` on both laptops. |
-| Cursor too fast or slow on Linux | Change `sensitivity` in `~/.config/hypr/malaang.lua` (or `malaang.conf`), then run `hyprctl reload`. |
-| Pasting files does nothing | The files are always in `~/Malaang/Incoming`. Try `linux_file_clip_type = "text/uri-list"`. |
+| The handshake fails in the log | The pairing keys differ: compare `twindesk key` on both laptops. |
+| Cursor too fast or slow on Linux | Change `sensitivity` in `~/.config/hypr/twindesk.lua` (or `twindesk.conf`), then run `hyprctl reload`. |
+| Pasting files does nothing | The files are always in `~/TwinDesk/Incoming`. Try `linux_file_clip_type = "text/uri-list"`. |
 
-**Logs:** `%APPDATA%\malaang\malaang.log` on Windows and `~/.config/malaang/malaang.log` on Linux.
-Run `malaang run -v` for debug output.
+**Logs:** `%APPDATA%\twindesk\twindesk.log` on Windows and `~/.config/twindesk/twindesk.log` on Linux.
+Run `twindesk run -v` for debug output.
 
 ## Limits and roadmap
 
@@ -202,10 +202,10 @@ py tests/test_windows_live.py      # real Windows hook + clipboard (moves the cu
 
 Project layout:
 
-- `malaang/core.py`: the state machine
-- `malaang/net.py`: the encrypted link and discovery
-- `malaang/platform_win.py` and `malaang/platform_linux.py`: OS-specific code
-- `malaang/parrot/`: the parrot UI, with `art.py` holding his vector drawing
+- `twindesk/core.py`: the state machine
+- `twindesk/net.py`: the encrypted link and discovery
+- `twindesk/platform_win.py` and `twindesk/platform_linux.py`: OS-specific code
+- `twindesk/parrot/`: the parrot UI, with `art.py` holding his vector drawing
 
 ## License
 

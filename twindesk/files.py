@@ -128,13 +128,13 @@ class Outbox:
         try:
             roots, entries, total = self._collect(paths)
         except (OSError, ValueError) as e:
-            self.core.notify("Malaang: files not sent", str(e))
+            self.core.notify("TwinDesk: files not sent", str(e))
             return
         if not roots:
             return
         limit = self.core.cfg.max_file_mb * 1024 * 1024
         if total > limit:
-            self.core.notify("Malaang: files not sent",
+            self.core.notify("TwinDesk: files not sent",
                              f"{human(total)} is over the {self.core.cfg.max_file_mb} MB limit (max_file_mb)")
             return
         tid = secrets.randbits(63)
@@ -144,7 +144,7 @@ class Outbox:
         }))
         log.info("Sending %d item(s), %s", len(roots), human(total))
         if total > 50 * 1024 * 1024:
-            self.core.notify("Malaang", f"Sending {len(roots)} item(s), {human(total)}…")
+            self.core.notify("TwinDesk", f"Sending {len(roots)} item(s), {human(total)}…")
         t0 = time.monotonic()
         for idx, ent in enumerate(entries):
             if ent["d"]:
@@ -181,7 +181,7 @@ class _Transfer:
 
 
 class Inbox:
-    """Receives files into ~/Malaang/Incoming/<transfer>/ and then puts them on the local clipboard."""
+    """Receives files into ~/TwinDesk/Incoming/<transfer>/ and then puts them on the local clipboard."""
 
     def __init__(self, core):
         self.core = core
@@ -210,7 +210,7 @@ class Inbox:
                 self._handle(t, val)
             except Exception as e:  # noqa: BLE001 - never let a bad transfer kill the connection
                 log.exception("Receiving files failed: %s", e)
-                self.core.notify("Malaang: receiving files failed", str(e))
+                self.core.notify("TwinDesk: receiving files failed", str(e))
                 tid = val[0] if isinstance(val, tuple) else (val.get("id") if isinstance(val, dict) else None)
                 self._abort(tid)
 
@@ -237,7 +237,7 @@ class Inbox:
             total = int(val.get("total", 0))
             self.active[tid] = _Transfer(d, val["entries"], paths, roots, total)
             if total > 50 * 1024 * 1024:
-                self.core.notify("Malaang", f"Receiving {len(roots)} item(s), {human(total)}…")
+                self.core.notify("TwinDesk", f"Receiving {len(roots)} item(s), {human(total)}…")
         elif t == P.FILE_CHUNK:
             tid, idx, data = val
             tr = self.active.get(tid)
@@ -271,7 +271,7 @@ class Inbox:
             if ready and self.core.sharing and self.core.platform.clipboard:
                 self.core.platform.clipboard.set_files(ready)
                 self.core.post(("received_files", ready, None))
-                self.core.notify("Malaang", f"{len(ready)} item(s) ready to paste ({human(tr.received)})")
+                self.core.notify("TwinDesk", f"{len(ready)} item(s) ready to paste ({human(tr.received)})")
         elif t == P.FILES_CANCEL:
             (tid,) = val
             self._abort(tid)

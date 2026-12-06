@@ -2,11 +2,11 @@
 
 ## 0.3.0 (2026-12-07)
 
-- **Renamed** the project from "Bridge" to **Malaang**. The command is now `malaang`.
+- **Renamed** the project from "Bridge" to **TwinDesk**. The command is now `twindesk`.
+- **Parrot name:** the parrot is called **Malaang**.
 - **Migration:** existing configs and pairing keys are carried over automatically from
   `%APPDATA%\bridge` or `~/.config/bridge`, and the installers remove the old Bridge autostart.
-- **Parrot name:** the parrot is called Malaang.
-- **Packaging:** added `pyproject.toml`, so `pip install .` provides a `malaang` command.
+- **Packaging:** added `pyproject.toml`, so `pip install .` provides a `twindesk` command.
 
 ## 0.2.0
 

@@ -1,4 +1,4 @@
-"""Parrot for Windows (Tk + Pillow): a little always-on-top parrot that shows and switches Malaang,
+"""Parrot for Windows (Tk + Pillow): a little always-on-top parrot that shows and switches TwinDesk,
 and shows what is on the clipboard (with a history you can copy from again)."""
 from __future__ import annotations
 
@@ -41,7 +41,7 @@ def _work_area():
 def _single_instance() -> bool:
     k32 = ctypes.windll.kernel32
     k32.CreateMutexW.restype = ctypes.c_void_p
-    _single_instance.handle = k32.CreateMutexW(None, False, "Local\\MalaangParrot")
+    _single_instance.handle = k32.CreateMutexW(None, False, "Local\\TwinDeskParrot")
     return k32.GetLastError() != 183  # ERROR_ALREADY_EXISTS
 
 
@@ -327,7 +327,7 @@ class ParrotApp:
             tk.Label(r, text=value, bg=CARD, fg=MUTED, font=(FONT, 10)).pack(side="right")
 
         if st is None:
-            row(name, "starting Malaang…", RED)
+            row(name, "starting TwinDesk…", RED)
         else:
             row(f"{name} (this laptop)", "ON" if st["enabled"] else "OFF", GREEN if st["enabled"] else GREY)
             if st["connected"]:

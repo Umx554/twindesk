@@ -12,14 +12,14 @@ import tempfile
 import threading
 import time
 
-os.environ["MALAANG_ACCEPT_INJECTED"] = "1"  # let the hook see the test's synthetic mouse moves
+os.environ["TWINDESK_ACCEPT_INJECTED"] = "1"  # let the hook see the test's synthetic mouse moves
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
-from malaang import config as C  # noqa: E402
-from malaang.core import LOCAL, RECEIVING, SENDING, Core  # noqa: E402
-from malaang.net import Link  # noqa: E402
-from malaang.platform_null import NullPlatform  # noqa: E402
-from malaang.platform_win import (INPUT, MOUSEEVENTF_MOVE, MOUSEINPUT, GetCursorPos, SendInput,  # noqa: E402
+from twindesk import config as C  # noqa: E402
+from twindesk.core import LOCAL, RECEIVING, SENDING, Core  # noqa: E402
+from twindesk.net import Link  # noqa: E402
+from twindesk.platform_null import NullPlatform  # noqa: E402
+from twindesk.platform_win import (INPUT, MOUSEEVENTF_MOVE, MOUSEINPUT, GetCursorPos, SendInput,  # noqa: E402
                                  SetCursorPos, WindowsPlatform, virtual_bounds)
 from ctypes import wintypes as wt  # noqa: E402
 
@@ -50,7 +50,7 @@ def main():
     with socket.socket() as s:
         s.bind(("127.0.0.1", 0))
         port = s.getsockname()[1]
-    tmp = tempfile.mkdtemp(prefix="malaang-live-")
+    tmp = tempfile.mkdtemp(prefix="twindesk-live-")
     lin_cfg = C.Config(key=key, name="fake-linux", listen=f"127.0.0.1:{port}", peer_side="left",
                        incoming_dir=os.path.join(tmp, "in-linux"), platform="null")
     win_cfg = C.Config(key=key, name="windows", connect=f"127.0.0.1:{port}", peer_side="right",

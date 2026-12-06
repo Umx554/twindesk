@@ -1,5 +1,5 @@
 """Parrot for Linux/Wayland (GTK4 + gtk4-layer-shell, cairo drawing): the same parrot as on
-Windows, as an always-on-top overlay that shows and switches Malaang and shows the clipboard."""
+Windows, as an always-on-top overlay that shows and switches TwinDesk and shows the clipboard."""
 from __future__ import annotations
 
 import fcntl
@@ -24,7 +24,7 @@ def _ensure_preload() -> None:
         if libs:
             env = dict(os.environ)
             env["LD_PRELOAD"] = libs[0] + (":" + env["LD_PRELOAD"] if env.get("LD_PRELOAD") else "")
-            os.execve(sys.executable, [sys.executable, "-m", "malaang"] + sys.argv[1:], env)
+            os.execve(sys.executable, [sys.executable, "-m", "twindesk"] + sys.argv[1:], env)
     # not found: continue without it (the parrot becomes a normal window)
 
 
@@ -56,7 +56,7 @@ popover.parrot-panel button.x { background: transparent; color: #9aa3b5; padding
 """
 
 SIZE = 76  # logical pixels
-DEBUG = bool(os.environ.get("MALAANG_PARROT_DEBUG"))
+DEBUG = bool(os.environ.get("TWINDESK_PARROT_DEBUG"))
 
 
 def main(config_path: str | None = None) -> int:
@@ -74,7 +74,7 @@ def main(config_path: str | None = None) -> int:
     from .art import hex_to_rgb, shapes
 
     rt = os.environ.get("XDG_RUNTIME_DIR") or "/tmp"
-    lock = open(os.path.join(rt, "malaang-parrot.lock"), "w")
+    lock = open(os.path.join(rt, "twindesk-parrot.lock"), "w")
     try:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
     except OSError:
@@ -91,7 +91,7 @@ def main(config_path: str | None = None) -> int:
 
     class Parrot(Gtk.Application):
         def __init__(self):
-            super().__init__(application_id="dev.malaang.Parrot")
+            super().__init__(application_id="dev.twindesk.Parrot")
             self.st = None
             self.state = "noagent"
             self.last_seq = None
@@ -114,7 +114,7 @@ def main(config_path: str | None = None) -> int:
             self.mr, self.mb = int(s.get("gtk_right", 24)), int(s.get("gtk_bottom", 24))
             if LS and LS.is_supported():
                 LS.init_for_window(win)
-                LS.set_namespace(win, "malaang-parrot")
+                LS.set_namespace(win, "twindesk-parrot")
                 LS.set_layer(win, LS.Layer.OVERLAY)
                 LS.set_anchor(win, LS.Edge.RIGHT, True)
                 LS.set_anchor(win, LS.Edge.BOTTOM, True)
@@ -132,7 +132,7 @@ def main(config_path: str | None = None) -> int:
             self.bubble_win = bw
             if LS and LS.is_supported():
                 LS.init_for_window(bw)
-                LS.set_namespace(bw, "malaang-parrot-bubble")
+                LS.set_namespace(bw, "twindesk-parrot-bubble")
                 LS.set_layer(bw, LS.Layer.OVERLAY)
                 LS.set_anchor(bw, LS.Edge.RIGHT, True)
                 LS.set_anchor(bw, LS.Edge.BOTTOM, True)
@@ -386,7 +386,7 @@ def main(config_path: str | None = None) -> int:
                 card.append(r)
 
             if st is None:
-                row(name, "starting Malaang…", None)
+                row(name, "starting TwinDesk…", None)
             else:
                 row(f"{name} (this laptop)", "ON" if st["enabled"] else "OFF", st["enabled"])
                 if st["connected"]:

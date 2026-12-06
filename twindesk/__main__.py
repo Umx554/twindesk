@@ -1,4 +1,4 @@
-"""Command line: malaang run | parrot | init | on | off | toggle | status | state | clear | quit | key"""
+"""Command line: twindesk run | parrot | init | on | off | toggle | status | state | clear | quit | key"""
 from __future__ import annotations
 
 import argparse
@@ -56,7 +56,7 @@ def cmd_control(args) -> int:
         print(send_command(port, args.cmd))
         return 0
     except OSError:
-        print("Malaang is not running.")
+        print("TwinDesk is not running.")
         return 1
 
 
@@ -64,7 +64,7 @@ def cmd_run(args) -> int:
     cfg = _load(args)
     from .log import log, setup
     setup(os.path.dirname(cfg.path), args.verbose)
-    log.info("Malaang %s starting on %s as '%s' (%s, peer is %s)", __version__, sys.platform, cfg.name,
+    log.info("TwinDesk %s starting on %s as '%s' (%s, peer is %s)", __version__, sys.platform, cfg.name,
              f"listening on {cfg.listen}" if cfg.listen else f"connecting to {cfg.connect}", cfg.peer_side)
 
     from .control import ControlServer
@@ -75,7 +75,7 @@ def cmd_run(args) -> int:
     try:
         control = ControlServer(cfg.control_port)
     except OSError:
-        log.error("Malaang is already running (control port %d is in use).", cfg.control_port)
+        log.error("TwinDesk is already running (control port %d is in use).", cfg.control_port)
         return 1
 
     platform = make_platform(cfg)
@@ -98,7 +98,7 @@ def cmd_run(args) -> int:
         core.shutdown()
         platform.stop()
         control.close()
-        log.info("Malaang stopped")
+        log.info("TwinDesk stopped")
     return 0
 
 
@@ -111,9 +111,9 @@ def cmd_parrot(args) -> int:
 
 
 def main(argv=None) -> int:
-    ap = argparse.ArgumentParser(prog="malaang", description="Share one mouse, the clipboard and files between two computers.")
+    ap = argparse.ArgumentParser(prog="twindesk", description="Share one mouse, the clipboard and files between two computers.")
     ap.add_argument("--config", help=f"config file (default: {C.default_config_path()})")
-    ap.add_argument("--version", action="version", version=f"malaang {__version__}")
+    ap.add_argument("--version", action="version", version=f"twindesk {__version__}")
     sub = ap.add_subparsers(dest="command")
 
     r = sub.add_parser("run", help="run the agent")

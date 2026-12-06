@@ -3,7 +3,7 @@ import os, sys
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import types
 sys.modules.setdefault("evdev", types.SimpleNamespace(UInput=None, ecodes=types.SimpleNamespace()))
-from malaang.platform_linux import HyprIPC
+from twindesk.platform_linux import HyprIPC
 
 
 def make(lua_ok: bool):

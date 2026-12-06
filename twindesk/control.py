@@ -1,4 +1,4 @@
-"""Local control port: `malaang on|off|toggle|status|quit` talk to the running agent over 127.0.0.1."""
+"""Local control port: `twindesk on|off|toggle|status|quit` talk to the running agent over 127.0.0.1."""
 from __future__ import annotations
 
 import queue

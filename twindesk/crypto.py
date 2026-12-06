@@ -25,7 +25,7 @@ _NONCE_PREFIX = b"\x00\x00\x00\x00"
 
 
 class AuthError(Exception):
-    """Wrong pairing key, or not a Malaang peer."""
+    """Wrong pairing key, or not a TwinDesk peer."""
 
 
 def _recv_exact(sock: socket.socket, n: int) -> bytes:
@@ -42,7 +42,7 @@ def _recv_exact(sock: socket.socket, n: int) -> bytes:
 
 def _derive(psk: bytes, client_nonce: bytes, server_nonce: bytes) -> bytes:
     return HKDF(algorithm=hashes.SHA256(), length=64, salt=client_nonce + server_nonce,
-                info=b"malaang-v1-session").derive(psk)
+                info=b"twindesk-v1-session").derive(psk)
 
 
 class SecureChannel:
@@ -94,7 +94,7 @@ def client_handshake(sock: socket.socket, psk: bytes, channel: int) -> SecureCha
     sock.sendall(MAGIC + bytes([channel]) + cn)
     hdr = _recv_exact(sock, 4 + 16)
     if hdr[:4] != MAGIC:
-        raise AuthError("peer is not a Malaang server")
+        raise AuthError("peer is not a TwinDesk server")
     k = _derive(psk, cn, hdr[4:])
     return SecureChannel(sock, send_key=k[:32], recv_key=k[32:])
 
@@ -102,7 +102,7 @@ def client_handshake(sock: socket.socket, psk: bytes, channel: int) -> SecureCha
 def server_handshake(sock: socket.socket, psk: bytes) -> tuple[SecureChannel, int]:
     hdr = _recv_exact(sock, 4 + 1 + 16)
     if hdr[:4] != MAGIC:
-        raise AuthError("client is not a Malaang client")
+        raise AuthError("client is not a TwinDesk client")
     channel, cn = hdr[4], hdr[5:]
     sn = os.urandom(16)
     sock.sendall(MAGIC + sn)

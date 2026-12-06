@@ -23,20 +23,25 @@ class ConfigError(Exception):
 
 
 def config_dir() -> str:
-    override = os.environ.get("MALAANG_CONFIG_DIR")
+    override = os.environ.get("TWINDESK_CONFIG_DIR")
     if override:
         return override
     if sys.platform == "win32":
         base = os.environ.get("APPDATA") or os.path.expanduser("~")
     else:
         base = os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config")
-    path = os.path.join(base, "malaang")
-    _migrate_legacy(os.path.join(base, "bridge"), path)
+    path = os.path.join(base, "twindesk")
+    for old in LEGACY_NAMES:
+        _migrate_legacy(os.path.join(base, old), path)
     return path
 
 
+# Earlier names of TwinDesk, newest first. Their config (and pairing key) is carried over once.
+LEGACY_NAMES = ("malaang", "bridge")
+
+
 def _migrate_legacy(old: str, new: str) -> None:
-    """Malaang was called Bridge before v0.3: carry its config (and pairing key) over once."""
+    """Copy config.toml and parrot.json from an earlier install, unless TwinDesk already has a config."""
     if os.path.exists(new) or not os.path.isfile(os.path.join(old, "config.toml")):
         return
     try:
@@ -55,7 +60,7 @@ def default_config_path() -> str:
 
 
 def default_incoming_dir() -> str:
-    return os.path.join(os.path.expanduser("~"), "Malaang", "Incoming")
+    return os.path.join(os.path.expanduser("~"), "TwinDesk", "Incoming")
 
 
 def generate_key() -> str:
@@ -71,7 +76,7 @@ def normalize_key(key: str) -> str:
 
 
 def psk_from_key(key: str) -> bytes:
-    return hashlib.sha256(b"malaang-psk-v1:" + normalize_key(key).encode()).digest()
+    return hashlib.sha256(b"twindesk-psk-v1:" + normalize_key(key).encode()).digest()
 
 
 def parse_hostport(value: str, default_port: int) -> tuple[str, int]:
@@ -125,7 +130,7 @@ class Config:
 def load(path: str | None = None) -> Config:
     path = path or default_config_path()
     if not os.path.exists(path):
-        raise ConfigError(f"no config file at {path}; run 'malaang init' first")
+        raise ConfigError(f"no config file at {path}; run 'twindesk init' first")
     with open(path, "rb") as f:
         data = tomllib.load(f)
     known = {f.name for f in fields(Config)} - {"path"}
@@ -152,7 +157,7 @@ def _b(v: bool) -> str:
 def render(cfg: Config) -> str:
     net = f"listen = {_q(cfg.listen)}" if cfg.listen else f"connect = {_q(cfg.connect)}"
     return "\n".join([
-        "# Malaang configuration",
+        "# TwinDesk configuration",
         "",
         "# Pairing key: must be identical on both machines. Keep it secret.",
         f"key = {_q(cfg.key)}",
@@ -176,7 +181,7 @@ def render(cfg: Config) -> str:
         "# Copied files bigger than this (in MB, total) are not transferred.",
         f"max_file_mb = {cfg.max_file_mb}",
         "",
-        "# Local port for 'malaang on/off/toggle/status'.",
+        "# Local port for 'twindesk on/off/toggle/status'.",
         f"control_port = {cfg.control_port}",
         "# Windows only: global on/off hotkey, hide the Windows cursor while it is on the other machine,",
         "# and how many pixels near the screen corners never switch machines.",
@@ -188,7 +193,7 @@ def render(cfg: Config) -> str:
         '# ("x-special/gnome-copied-files" for Nautilus, "text/uri-list" for Thunar/Dolphin).',
         f"linux_file_clip_type = {_q(cfg.linux_file_clip_type)}",
         "",
-        "# Where received files are stored (default: ~/Malaang/Incoming).",
+        "# Where received files are stored (default: ~/TwinDesk/Incoming).",
         f"# incoming_dir = {_q(default_incoming_dir())}",
         "",
     ])
