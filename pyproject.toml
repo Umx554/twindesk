@@ -1,0 +1,41 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "malaang"
+dynamic = ["version"]
+description = "Share one mouse, the clipboard and copied files between a Windows and a Linux (Hyprland) laptop, with Malaang the parrot as the on/off switch."
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+requires-python = ">=3.11"
+dependencies = ["cryptography>=41"]
+keywords = ["mouse sharing", "clipboard", "kvm", "hyprland", "wayland", "windows", "parrot"]
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "Operating System :: Microsoft :: Windows",
+    "Operating System :: POSIX :: Linux",
+    "Environment :: Win32 (MS Windows)",
+    "Environment :: X11 Applications :: GTK",
+    "Topic :: Desktop Environment",
+    "Topic :: Utilities",
+]
+
+[project.optional-dependencies]
+# Windows: the parrot is drawn with Pillow
+windows = ["pillow>=10"]
+# Linux: these normally come from the distro (pacman -S python-evdev python-gobject gtk4-layer-shell)
+linux = ["evdev>=1.6", "PyGObject>=3.46", "pycairo>=1.25"]
+
+[project.scripts]
+malaang = "malaang.__main__:main"
+
+[project.urls]
+Homepage = "https://github.com/OWNER/malaang"
+
+[tool.setuptools.packages.find]
+include = ["malaang*"]
+
+[tool.setuptools.dynamic]
+version = { attr = "malaang.__version__" }
