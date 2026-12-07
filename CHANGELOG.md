@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.4.1 (2026-12-07)
+
+- Malaang now starts switched **OFF** after each login. Set `enabled_on_start = true` to keep the
+  old behaviour. Existing installs: change `enabled_on_start` in `config.toml`.
+
 ## 0.4.0 (2026-12-07)
 
 - **Pictures on the clipboard:** copied images (screenshots, "Copy image" in a browser, Paint)

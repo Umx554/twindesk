@@ -49,9 +49,9 @@ def main() -> None:
     port = free_port()
     tmp = tempfile.mkdtemp(prefix="twindesk-test-")
     lin_cfg = C.Config(key=key, name="linux", listen=f"127.0.0.1:{port}", peer_side="left",
-                       incoming_dir=os.path.join(tmp, "in-linux"), platform="null")
+                       incoming_dir=os.path.join(tmp, "in-linux"), platform="null", enabled_on_start=True)
     win_cfg = C.Config(key=key, name="windows", connect=f"127.0.0.1:{port}", peer_side="right",
-                       incoming_dir=os.path.join(tmp, "in-windows"), platform="null")
+                       incoming_dir=os.path.join(tmp, "in-windows"), platform="null", enabled_on_start=True)
     lin, lp = make(lin_cfg)
     win, wp = make(win_cfg)
     wait(lambda: lin.session and win.session and win.session.bulk and lin.session.bulk, "connection")
@@ -214,7 +214,7 @@ def main() -> None:
 
     # Wrong key is rejected.
     bad_cfg = C.Config(key=C.generate_key(), name="intruder", connect=f"127.0.0.1:{port}", peer_side="right",
-                       incoming_dir=os.path.join(tmp, "x"), platform="null")
+                       incoming_dir=os.path.join(tmp, "x"), platform="null", enabled_on_start=True)
     bad, _ = make(bad_cfg)
     time.sleep(1.0)
     assert bad.session is None and lin.session is not None and lin.session.name == "windows"

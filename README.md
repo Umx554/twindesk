@@ -145,8 +145,8 @@ On Windows, **right-click** him for a quick menu.
   easy to hit.
 - **Held buttons:** the mouse never switches while a button is held down.
 - **Stuck cursor:** if the cursor ever seems stuck on Linux, press **Ctrl+Alt+M** on Windows.
-- **Starting switched off:** set `enabled_on_start = false` in `config.toml` if you'd rather switch
-  both parrots on by hand after each login.
+- **Starts switched off:** after each login both parrots start OFF, so nothing is shared until you
+  switch them on. Set `enabled_on_start = true` in `config.toml` to start switched on instead.
 
 ## Configuration
 
@@ -157,7 +157,7 @@ likely to change:
 |---|---|---|
 | `peer_side` | `right` (Windows) / `left` (Linux) | where the other screen is, seen from this one |
 | `connect` | `"auto"` | Windows: find Linux on the LAN, or give a fixed IP if broadcasts are blocked |
-| `enabled_on_start` | `true` | start switched ON |
+| `enabled_on_start` | `false` | start switched ON |
 | `clipboard`, `files` | `true` | sync text, sync files |
 | `max_file_mb` | `2048` | largest copy that is transferred |
 | `hotkey` | `ctrl+alt+m` | Windows on/off hotkey |

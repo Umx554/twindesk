@@ -98,7 +98,7 @@ class Config:
     listen: str = ""
     connect: str = ""
     peer_side: str = "right"
-    enabled_on_start: bool = True
+    enabled_on_start: bool = False
     clipboard: bool = True
     files: bool = True
     max_file_mb: int = 2048
@@ -173,7 +173,7 @@ def render(cfg: Config) -> str:
         "# Where the OTHER machine's screen is, seen from this one: left, right, top, bottom.",
         f"peer_side = {_q(cfg.peer_side)}",
         "",
-        "# Start switched on?",
+        "# Start switched on? false = Malaang starts OFF after each login; switch it on by hand.",
         f"enabled_on_start = {_b(cfg.enabled_on_start)}",
         "# Sync copied text / copied files.",
         f"clipboard = {_b(cfg.clipboard)}",

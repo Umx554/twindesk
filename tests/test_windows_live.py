@@ -52,9 +52,9 @@ def main():
         port = s.getsockname()[1]
     tmp = tempfile.mkdtemp(prefix="twindesk-live-")
     lin_cfg = C.Config(key=key, name="fake-linux", listen=f"127.0.0.1:{port}", peer_side="left",
-                       incoming_dir=os.path.join(tmp, "in-linux"), platform="null")
+                       incoming_dir=os.path.join(tmp, "in-linux"), platform="null", enabled_on_start=True)
     win_cfg = C.Config(key=key, name="windows", connect=f"127.0.0.1:{port}", peer_side="right",
-                       incoming_dir=os.path.join(tmp, "in-windows"), hide_cursor=False, path=os.path.join(tmp, "c.toml"))
+                       incoming_dir=os.path.join(tmp, "in-windows"), hide_cursor=False, path=os.path.join(tmp, "c.toml"), enabled_on_start=True)
 
     lp = NullPlatform(lin_cfg)
     lin = Core(lin_cfg, lp)
